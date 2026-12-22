@@ -4,7 +4,11 @@
 
 [Download for Windows x64](https://github.com/memues/CoilFlip/releases/latest) · [Listen to the test melody](samples/reference.wav) · [Patreon](https://www.patreon.com/gargamelus)
 
-**For individual self-experiments only.** Use your own equipment and sounds in a private setting. Do not record or stream other people. Send audio only to a receiver you control.
+## Terms of Use
+
+**You may use CoilFlip only for your own individual experiments in a test environment you control. You may test only on yourself. You may not use CoilFlip on or to monitor any other person.**
+
+Do not record or stream anyone else, even with their permission. Keep test streams private and use only receivers you control. [Read the full Terms of Use](TERMS.md).
 
 ![CoilFlip showing the synthetic test melody](docs/sinyal.png)
 
