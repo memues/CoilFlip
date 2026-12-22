@@ -2,7 +2,7 @@
 
 **Can a pair of wired headphones pick up a melody?** CoilFlip plays an eight-second tune, records the tiny voltage from a passive speaker coil through your PC’s Line In, then plays back what the coil picked up. Compare the two and see how many of the 16 notes match.
 
-[Download for Windows x64](https://github.com/memues/CoilFlip/releases/latest) · [Compare the audio samples](#compare-the-melody-and-the-recording) · [Patreon](https://www.patreon.com/gargamelus)
+[Download for Windows x64](https://github.com/memues/CoilFlip/releases/latest) · [Compare the audio samples](#compare-the-melody-and-the-recording) · [Reduce playback](#reduce-playback-in-a-line-in-recording) · [Patreon](https://www.patreon.com/gargamelus)
 
 ## Terms of Use
 
@@ -16,8 +16,8 @@ Do not record or stream anyone else, even with their permission. Keep test strea
 
 | WAV file | Duration | What you hear |
 | --- | ---: | --- |
-| [Test melody](https://github.com/memues/CoilFlip/releases/download/v1.3.0/reference.wav) | 8 s | The 16 notes played through a TV speaker. |
-| [Headphone recording](https://github.com/memues/CoilFlip/releases/download/v1.3.0/line-in.wav) | 11 s | The right earpiece of a passive pair of headphones connected to a physical Line In. The melody starts around 2.36 s. |
+| [Test melody](https://github.com/memues/CoilFlip/releases/download/v1.4.0/reference.wav) | 8 s | The 16 notes played through a TV speaker. |
+| [Headphone recording](https://github.com/memues/CoilFlip/releases/download/v1.4.0/line-in.wav) | 11 s | The right earpiece of a passive pair of headphones connected to a physical Line In. The melody starts around 2.36 s. |
 
 Start at low volume. In this close-range test, CoilFlip matched **13 of 16 notes**. You can hear background noise in the recording. The recording was processed with a 30 Hz high-pass filter and up to 60 dB of gain, with peaks capped at 80% of full scale. No reference audio was mixed in. Both WAVs are mono, 48 kHz, 16-bit PCM.
 
@@ -28,13 +28,15 @@ Start at low volume. In this close-range test, CoilFlip matched **13 of 16 notes
 1. Download the Windows x64 ZIP under **Assets** and extract it. Open `CoilFlip.exe`. The desktop app and CLI are in English. Both include the .NET runtime and are unsigned. The ZIP also includes both WAV files in the `samples` folder. You can check the ZIP with `Get-FileHash` in PowerShell and compare it with `SHA256SUMS.txt`.
 2. To try the waveform without recording, choose **Open sample**, then **Play**. Drag across the waveform to select a segment. Double-click to select all.
 3. For a physical test, plug the speaker lead of a passive pair of dynamic headphones into **Line In**, usually light blue. Disconnect any detachable mic. Use only a compatible passive driver isolated from amplifiers. Never connect an amplifier’s speaker output. Powered speakers, Bluetooth and USB headphones do not work as passive pickups.
-4. In **Speaker**, open **Jack check**, select an active line input and click **Use Line In**. Leave **Channel** on **Auto** or **Mono**. For the **5 s test**, stay quiet for two seconds, then hum softly near the driver for three seconds.
+4. In **Speaker**, check the selected input. CoilFlip prefers a single verified, connected green Line In. To choose another input, open **Jack check**, select the active row and click **Use Line In**. Leave **Channel** on **Auto** or **Mono**. For the **5 s test**, stay quiet for two seconds, then hum softly near the driver for three seconds.
 5. Place that earpiece a few centimetres from a separate speaker. Choose the speaker under **Playback device**, start at low volume and open **Music test**. The app records for about 11 seconds, stops input, then plays the amplified capture without adding the reference tune. Closing the test window discards the take.
 
 <details>
 <summary>View the speaker and test windows</summary>
 
-![Speaker settings and Jack check button](docs/line.png)
+Example with simulated device information. The app is idle and a green Line In is selected.
+
+![Speaker settings with an example green Line In](docs/line.png)
 
 ![Compare channels before recording](docs/channels.png)
 
@@ -51,6 +53,12 @@ Start at low volume. In this close-range test, CoilFlip matched **13 of 16 notes
 The device must provide an electrical path from a passive speaker coil to Line In. An analog plug alone cannot guarantee pickup. Powered speakers, active electronics and some headset wiring can block this path. Never feed an amplifier’s speaker output into Line In. Start playback at low volume.
 
 ## Which jack works?
+
+**A green plug can be detected even when the jack only supports playback.** In that case CoilFlip shows **Green jack is output only** when no line input is available. There is no recording from the room through that output.
+
+On launch or refresh, CoilFlip checks the driver for a single active green 3.5 mm Line In with a confirmed plug. It uses Windows device and connector data across motherboard brands. If the driver cannot [detect a plug](https://learn.microsoft.com/en-us/windows/win32/api/devicetopology/ns-devicetopology-ksjack_description), or more than one green input is available, choose the input manually. Refresh preserves an existing manual selection. If the selected input disappears, CoilFlip clears the selection. It never starts recording on launch, switches to a microphone or changes a driver setting.
+
+Hardware support varies. The [HP dc5750 manual, PDF page 9](https://h10032.www1.hp.com/ctg/Manual/c00765934.pdf#page=9) describes reassignment of the green output to Line In. The [ASUS PRIME B650M-R manual, PDF page 17](https://dlcdnets.asus.com/pub/ASUS/mb/SocketAM5/PRIME_B650M-R/E22817_PRIME_B650M-R_UM_WEB.pdf?model=PRIME+B650M-R#page=17) lists its rear green jack as an output in all four speaker configurations. These are examples of manufacturer documentation. The HP system was not tested with CoilFlip.
 
 A [moving coil](https://www.mouser.com/pdfDocs/ChoosingTheRightMicrophone-2.pdf) can generate a small voltage when sound moves its diaphragm. The earpiece itself acts as the acoustic sensor. Device names come from Windows and may appear in your system language. CoilFlip opens a verified physical Line In endpoint. It does not open the PC’s microphone or use mouse data.
 
@@ -71,6 +79,30 @@ If the jack stays an output, **Audio output** uses [Windows loopback](https://le
 
 Results vary with coil sensitivity, input electronics, room noise and distance. A note match tells you the signal contained energy near that note. It cannot prove the acoustic path or establish speech intelligibility. Gain also raises noise.
 
+## Reduce playback in a Line In recording
+
+To hear what remains after reducing the sound sent to your headphones, use **Speaker → Reduce playback**. This experiment needs two simultaneous paths. A physical Line In supplies the recording. [Windows loopback](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording) supplies a mono reference from **all apps playing on the selected output**. An output alone supplies no room signal. Switching a jack between roles does not establish simultaneous support.
+
+1. Connect a passive pickup to Line In. Select that input and the output playing your own test audio. For example, use the blue Line In and the green playback output on a PC that supports both. Close unrelated audio apps.
+2. Open **Reduce playback** and check both device names. Select 2 to 60 seconds. Play your own audio on that output and click **Start recording**. Esc or minimizing cancels the take.
+3. After capture stops, CoilFlip estimates up to two playback delays, then reduces frequency components that track playback. Choose **Play** to preview the result or **Save WAV** to keep it. The reference stays in memory. This mode does not stream or run indefinitely.
+
+![Reduce playback with separate example input and output devices](docs/reduce.png)
+
+A reliable match is required for export. Some playback can remain, especially with reflections, distortion, changing delay or stereo cancellation. Overlapping sounds can also become quieter. The reported level change compares total signal energy before and after processing. It does not measure separation quality.
+
+### Try the filter without recording
+
+Run this from the extracted folder in PowerShell. It processes the two previous test files without opening an audio device. The original 11-second recording came from a blue Line In. Both originals stay unchanged.
+
+```powershell
+.\coilflip-cli.exe reduce-files --line samples\line-in.wav --reference samples\reference.wav --out reduced.wav
+```
+
+In the bundled example, the filter identified two delays of about 1.16 and 2.35 seconds. The note detector matched 13 of 16 notes in the original Line In recording and 2 of 16 after filtering. The overall level fell by 4.3 dB. The test measures how much of this melody remains detectable. It cannot establish how well a different sound was preserved.
+
+For your own offline tests, use two local 48 kHz, 16-bit mono PCM WAV files, each 2 to 60 seconds long and up to 8 MiB. Use a new output filename. The resulting WAV has the same duration as the Line In file.
+
 ## Save a WAV
 
 Choose **Start recording** for a Line In take of up to 60 seconds. Click **Stop** or press Esc to finish. Adjust **Post-recording gain** for playback and export. The **Noise reduction** slider adjusts local processing. Choose **Save WAV** to export the selection.
@@ -79,7 +111,9 @@ For long sessions, enable **Unlimited recording**, click **Record to WAV** and c
 
 ## Command line
 
-Run these PowerShell commands individually from the extracted directory. Use `jacks` to inspect the ports without opening an audio stream. It prints input IDs only for selectable Line In rows. Use `list` for all compatible devices and playback IDs. Recording, test and music default to `--channel auto`. To lock the channel use `--channel left`, `--channel right` or a one-based number such as `--channel 3`. Stop with Ctrl+C.
+Run `coilflip-cli.exe jacks --green` for a silent green input check. Exit code 0 means one green Line In passed the connection and format checks. Code 3 means no qualifying input was available. This check cannot verify the signal itself. The local commands `test`, `compare`, `music`, `reduce` and `record` accept `--input green` in place of a device ID. If the check fails, they stop without selecting a different input. Streaming still requires a specific ID.
+
+Run these PowerShell commands individually from the extracted directory. Use `jacks` to inspect the ports without opening an audio stream. It prints input IDs only for selectable Line In rows. Use `list` for all compatible devices and playback IDs. Recording, test, reduction and music default to `--channel auto`. To lock the channel use `--channel left`, `--channel right` or a one-based number such as `--channel 3`. Stop with Ctrl+C.
 
 ```powershell
 .\coilflip-cli.exe jacks
@@ -89,6 +123,7 @@ $outID = Read-Host 'Playback ID'
 .\coilflip-cli.exe test --input $line
 .\coilflip-cli.exe compare --input $line   # Optional, requires at least two channels
 .\coilflip-cli.exe music --input $line --output $outID
+.\coilflip-cli.exe reduce --input $line --output $outID --seconds 10 --out cleaned.wav   # Type YES to start
 .\coilflip-cli.exe record --input $line --seconds 20 --out check.wav
 .\coilflip-cli.exe record --input $line --unlimited --out session.wav
 ```
@@ -107,7 +142,7 @@ Only streaming requires a separate [FFmpeg](https://ffmpeg.org/download.html) in
 | RTMPS | `rtmps://host/app/key` | FLV over TLS |
 | RTMP | `rtmp://host/app/key` | Unencrypted FLV |
 
-For PowerShell 7, use a masked prompt. Type `YES` in the interactive terminal only after checking the destination. For encrypted SRT, supply the passphrase through a separate masked environment variable and use `--secret-env` with its name. SRT passphrases accept 10–64 ASCII letters, digits or `-_.~`. The CLI accepts `--gain 0` through `--gain 60` for recording and streaming.
+For PowerShell 7, use a masked prompt. Type `YES` in the interactive terminal only after checking the destination. For encrypted SRT, supply the passphrase through a separate masked environment variable and use `--secret-env` with its name. SRT passphrases accept 10–64 ASCII letters, digits or `-_.~`. The CLI accepts `--gain 0` through `--gain 60` for recording, playback reduction and streaming.
 
 ```powershell
 $env:COIL_DEST = Read-Host 'Full destination URL' -MaskInput
