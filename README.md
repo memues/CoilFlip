@@ -16,8 +16,8 @@ Do not record or stream anyone else, even with their permission. Keep test strea
 
 | WAV file | Duration | What you hear |
 | --- | ---: | --- |
-| [Test melody](https://github.com/memues/CoilFlip/releases/download/v1.4.0/reference.wav) | 8 s | The 16 notes played through a TV speaker. |
-| [Headphone recording](https://github.com/memues/CoilFlip/releases/download/v1.4.0/line-in.wav) | 11 s | The right earpiece of a passive pair of headphones connected to a physical Line In. The melody starts around 2.36 s. |
+| [Test melody](https://github.com/memues/CoilFlip/releases/download/v1.4.1/reference.wav) | 8 s | The 16 notes played through a TV speaker. |
+| [Headphone recording](https://github.com/memues/CoilFlip/releases/download/v1.4.1/line-in.wav) | 11 s | The right earpiece of a passive pair of headphones connected to a physical Line In. The melody starts around 2.36 s. |
 
 Start at low volume. In this close-range test, CoilFlip matched **13 of 16 notes**. You can hear background noise in the recording. The recording was processed with a 30 Hz high-pass filter and up to 60 dB of gain, with peaks capped at 80% of full scale. No reference audio was mixed in. Both WAVs are mono, 48 kHz, 16-bit PCM.
 
@@ -71,13 +71,29 @@ Open **Speaker → Jack check** to see which ports the audio driver reports. Thi
 | Unknown color or plug unknown | The driver does not report this information. Check the physical label and the manufacturer’s manual. |
 | Shared input | The driver maps several jacks to one device. Jack check cannot select an individual socket. |
 
-![Example of Jack check with a green output and a blue Line In](docs/jacks.png)
+Simulated example with external jacks and an integrated speaker output.
+
+![Jack check showing an integrated output, a green output and a blue Line In](docs/jacks.png)
 
 A jack needs a physical path to the sound card’s analog-to-digital converter. CoilFlip cannot add one or reassign a jack by changing its name. Some drivers keep a name such as **Green Jack** after reassignment. CoilFlip accepts that name only when Windows also identifies a physical line input and the adapter reports a single matching green 3.5 mm jack. Some surround configurations use the blue jack for playback. Check the stereo setting if Line In is missing.
 
 If the jack stays an output, **Audio output** uses [Windows loopback](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording) to record the digital mix sent to a playback device for up to 15 minutes. This can include other applications. It cannot measure the room. **Vibration** is a separate, optional hardware mode for a compatible external sensor board. The board and firmware are outside this package.
 
 Results vary with coil sensitivity, input electronics, room noise and distance. A note match tells you the signal contained energy near that note. It cannot prove the acoustic path or establish speech intelligibility. Gain also raises noise.
+
+### Rear green jacks and built-in speakers
+
+Run these checks from the extracted folder. They read Windows connector details without playing or recording audio. You can also open **Speaker → Jack check** and press **Refresh**.
+
+```powershell
+.\coilflip-cli.exe jacks --rear-green
+.\coilflip-cli.exe jacks --speakers
+```
+
+- **Rear green** lists only external green 3.5 mm connectors reported at the rear. Code 0 means one connected Line In was identified. Code 3 means no unique input was confirmed. Output and input rows can refer to different sockets. Even a jack that can switch roles may support only one direction at a time.
+- **Built-in speakers** reports integrated, external, shared or unknown playback connections from [Windows jack descriptors](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/ksjack-description). Integrated describes the device reported by the driver, which may be a peripheral. An unknown location cannot establish that built-in speakers are absent. The command reports metadata only. Success does not establish recording support.
+
+CoilFlip **cannot capture room sound from a playback-only laptop speaker**. The speaker would need a physical return path and a documented recording interface. For example, [TI TAS2781](https://www.ti.com/lit/ds/symlink/tas2781.pdf) measures speaker voltage and current for protection. This capability alone does not provide a Windows audio input. CoilFlip installs no kernel driver or firmware.
 
 ## Reduce playback in a Line In recording
 
