@@ -16,8 +16,8 @@ Do not record or stream anyone else, even with their permission. Keep test strea
 
 | WAV file | Duration | What you hear |
 | --- | ---: | --- |
-| [Test melody](https://github.com/memues/CoilFlip/releases/download/v1.2.0/reference.wav) | 8 s | The 16 notes played through a TV speaker. |
-| [Headphone recording](https://github.com/memues/CoilFlip/releases/download/v1.2.0/line-in.wav) | 11 s | The right earpiece of a passive pair of headphones connected to a physical Line In. The melody starts around 2.36 s. |
+| [Test melody](https://github.com/memues/CoilFlip/releases/download/v1.3.0/reference.wav) | 8 s | The 16 notes played through a TV speaker. |
+| [Headphone recording](https://github.com/memues/CoilFlip/releases/download/v1.3.0/line-in.wav) | 11 s | The right earpiece of a passive pair of headphones connected to a physical Line In. The melody starts around 2.36 s. |
 
 Start at low volume. In this close-range test, CoilFlip matched **13 of 16 notes**. You can hear background noise in the recording. The recording was processed with a 30 Hz high-pass filter and up to 60 dB of gain, with peaks capped at 80% of full scale. No reference audio was mixed in. Both WAVs are mono, 48 kHz, 16-bit PCM.
 
@@ -28,13 +28,13 @@ Start at low volume. In this close-range test, CoilFlip matched **13 of 16 notes
 1. Download the Windows x64 ZIP under **Assets** and extract it. Open `CoilFlip.exe`. The desktop app and CLI are in English. Both include the .NET runtime and are unsigned. The ZIP also includes both WAV files in the `samples` folder. You can check the ZIP with `Get-FileHash` in PowerShell and compare it with `SHA256SUMS.txt`.
 2. To try the waveform without recording, choose **Open sample**, then **Play**. Drag across the waveform to select a segment. Double-click to select all.
 3. For a physical test, plug the speaker lead of a passive pair of dynamic headphones into **Line In**, usually light blue. Disconnect any detachable mic. Use only a compatible passive driver isolated from amplifiers. Never connect an amplifier’s speaker output. Powered speakers, Bluetooth and USB headphones do not work as passive pickups.
-4. In **Speaker**, refresh the list and select the physical line input. Select **Right** or **Left**. Use **Compare channels** to find the more sensitive earpiece. For the **5 s test**, stay quiet for two seconds, then hum softly near the driver for three seconds.
+4. In **Speaker**, open **Jack check**, select an active line input and click **Use Line In**. Leave **Channel** on **Auto** or **Mono**. For the **5 s test**, stay quiet for two seconds, then hum softly near the driver for three seconds.
 5. Place that earpiece a few centimetres from a separate speaker. Choose the speaker under **Playback device**, start at low volume and open **Music test**. The app records for about 11 seconds, stops input, then plays the amplified capture without adding the reference tune. Closing the test window discards the take.
 
 <details>
 <summary>View the speaker and test windows</summary>
 
-![Speaker settings and jack guide](docs/line.png)
+![Speaker settings and Jack check button](docs/line.png)
 
 ![Compare channels before recording](docs/channels.png)
 
@@ -42,11 +42,30 @@ Start at low volume. In this close-range test, CoilFlip matched **13 of 16 notes
 
 </details>
 
+## Defaults for different speakers
+
+**Auto** uses the only channel on mono inputs. On stereo or multichannel inputs it checks the first pair every 100 ms and follows one side at a time. It favors a clear level increase and gives less weight to clipped signals and strong mains hum. Selecting one side avoids cancellation when the two channels have opposite polarity. Auto can switch during a recording, and a louder noise can still win. For a repeatable measurement, choose a fixed channel.
+
+**Compare channels** checks the first pair for ten seconds. Follow the prompts for each earpiece. For one passive speaker, repeat the same sound twice. A clear result offers **Use Left** or **Use Right**. The choice takes effect only when you accept it. You can also select any available channel from 1 to 64 on a verified Line In.
+
+The device must provide an electrical path from a passive speaker coil to Line In. An analog plug alone cannot guarantee pickup. Powered speakers, active electronics and some headset wiring can block this path. Never feed an amplifier’s speaker output into Line In. Start playback at low volume.
+
 ## Which jack works?
 
 A [moving coil](https://www.mouser.com/pdfDocs/ChoosingTheRightMicrophone-2.pdf) can generate a small voltage when sound moves its diaphragm. The earpiece itself acts as the acoustic sensor. Device names come from Windows and may appear in your system language. CoilFlip opens a verified physical Line In endpoint. It does not open the PC’s microphone or use mouse data.
 
-A green jack usually carries audio **out**. It works for physical capture only if your hardware and driver can reassign that exact jack to **Line In** and Windows reports an active physical line input. Check the manufacturer’s audio control panel, then refresh CoilFlip. Renaming a playback device will not change its direction. **Jack guide** explains the two cases. On some surround configurations you need stereo mode to free the blue input.
+Open **Speaker → Jack check** to see which ports the audio driver reports. This uses [Windows jack information](https://learn.microsoft.com/en-us/windows/win32/api/devicetopology/nn-devicetopology-iksjackdescription) without recording audio or changing your settings. Move the plug and press **Refresh** or **F5** to check the connection again.
+
+| What you see | What to do |
+| --- | --- |
+| Green · Output | This jack currently sends sound out. If the manufacturer’s audio console offers **Line In** for this exact jack, select it there and refresh. Otherwise use the physical Line In, usually light blue. |
+| Green or blue · Line In | Select the active row, click **Use Line In**, choose a channel and run the **5 s test**. Selecting a row alone does not start recording. |
+| Unknown color or plug unknown | The driver does not report this information. Check the physical label and the manufacturer’s manual. |
+| Shared input | The driver maps several jacks to one device. Jack check cannot select an individual socket. |
+
+![Example of Jack check with a green output and a blue Line In](docs/jacks.png)
+
+A jack needs a physical path to the sound card’s analog-to-digital converter. CoilFlip cannot add one or reassign a jack by changing its name. Some drivers keep a name such as **Green Jack** after reassignment. CoilFlip accepts that name only when Windows also identifies a physical line input and the adapter reports a single matching green 3.5 mm jack. Some surround configurations use the blue jack for playback. Check the stereo setting if Line In is missing.
 
 If the jack stays an output, **Audio output** uses [Windows loopback](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording) to record the digital mix sent to a playback device for up to 15 minutes. This can include other applications. It cannot measure the room. **Vibration** is a separate, optional hardware mode for a compatible external sensor board. The board and firmware are outside this package.
 
@@ -60,19 +79,23 @@ For long sessions, enable **Unlimited recording**, click **Record to WAV** and c
 
 ## Command line
 
-Run these PowerShell commands individually from the extracted directory. Use the IDs from `list`. The CLI defaults to left. Use left for mono devices. Stop with Ctrl+C.
+Run these PowerShell commands individually from the extracted directory. Use `jacks` to inspect the ports without opening an audio stream. It prints input IDs only for selectable Line In rows. Use `list` for all compatible devices and playback IDs. Recording, test and music default to `--channel auto`. To lock the channel use `--channel left`, `--channel right` or a one-based number such as `--channel 3`. Stop with Ctrl+C.
 
 ```powershell
+.\coilflip-cli.exe jacks
 .\coilflip-cli.exe list
 $line = Read-Host 'Line In ID'
 $outID = Read-Host 'Playback ID'
-.\coilflip-cli.exe test --input $line --channel right
-.\coilflip-cli.exe music --input $line --channel right --output $outID
-.\coilflip-cli.exe record --input $line --channel right --seconds 20 --out check.wav
-.\coilflip-cli.exe record --input $line --channel right --unlimited --out session.wav
+.\coilflip-cli.exe test --input $line
+.\coilflip-cli.exe compare --input $line   # Optional, requires at least two channels
+.\coilflip-cli.exe music --input $line --output $outID
+.\coilflip-cli.exe record --input $line --seconds 20 --out check.wav
+.\coilflip-cli.exe record --input $line --unlimited --out session.wav
 ```
 
 ## Optional streaming
+
+Streaming always uses a fixed channel. In the desktop app, choose one channel before opening **Live stream**. The CLI defaults to channel 1 for streaming. Check the channel and destination before confirming.
 
 Only streaming requires a separate [FFmpeg](https://ffmpeg.org/download.html) installation on PATH with AAC and the selected [protocol](https://ffmpeg.org/ffmpeg-protocols.html). Select the input and channel, choose **Live stream**, enter the full address and confirm the destination. Minimize or close the streaming window to stop. No destination is configured by default.
 
