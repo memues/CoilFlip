@@ -2,13 +2,24 @@
 
 **Can a pair of wired headphones pick up a melody?** CoilFlip plays an eight-second tune, records the tiny voltage from a passive speaker coil through your PC’s Line In, then plays back what the coil picked up. Compare the two and see how many of the 16 notes match.
 
-[Download for Windows x64](https://github.com/memues/CoilFlip/releases/latest) · [Listen to the test melody](samples/reference.wav) · [Patreon](https://www.patreon.com/gargamelus)
+[Download for Windows x64](https://github.com/memues/CoilFlip/releases/latest) · [Compare the audio samples](#compare-the-melody-and-the-recording) · [Patreon](https://www.patreon.com/gargamelus)
 
 ## Terms of Use
 
 **You may use CoilFlip only for your own individual experiments in a test environment you control. You may test only on yourself. You may not use CoilFlip on or to monitor any other person.**
 
 Do not record or stream anyone else, even with their permission. Keep test streams private and use only receivers you control. [Read the full Terms of Use](TERMS.md).
+
+## Compare the melody and the recording
+
+| WAV file | Duration | What you hear |
+| --- | ---: | --- |
+| [Test melody](https://github.com/memues/CoilFlip/releases/download/v1.1.0/reference.wav) | 8 s | The 16 notes played through a TV speaker. |
+| [Headphone recording](https://github.com/memues/CoilFlip/releases/download/v1.1.0/line-in.wav) | 11 s | The right earpiece of a passive pair of headphones connected to a physical Line In. The melody starts around 2.36 s. |
+
+Start at low volume. In this close-range test, CoilFlip matched **13 of 16 notes**. You can hear background noise in the recording. The recording was processed with a 30 Hz high-pass filter and up to 60 dB of gain, with peaks capped at 80% of full scale. No reference audio was mixed in. Both WAVs are mono, 48 kHz, 16-bit PCM.
+
+[Browse both WAV files on GitHub](samples)
 
 ![CoilFlip showing the synthetic test melody](docs/sinyal.png)
 
