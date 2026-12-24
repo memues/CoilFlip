@@ -1,0 +1,160 @@
+namespace OrbitSoundCapture;
+
+// Set operations are confined to the user-started recording thread.
+internal interface IHdaControl : IHdaReader
+{
+    void Set(uint node, uint verb, uint payload);
+}
+
+internal sealed class RealtekRouting(IHdaControl h, RealtekLayout layout, RealtekJack jack)
+{
+    private const uint Mute = 0x80;
+    private readonly Dictionary<uint, (uint Gain, uint Selection)> prior = [];
+    private uint tag;
+    private AnalogRoute? active;
+    private bool selected;
+
+    private static void Require(bool ok, string error)
+    {
+        if (!ok) throw new InvalidOperationException(error);
+    }
+
+    private uint Level(uint node, uint index)
+    {
+        uint l = h.Get(node, 0xb, 0x2000 | index), r = h.Get(node, 0xb, index);
+        Require(l == r && l <= 255, "The Realtek input has unsupported or unequal channel levels.");
+        return l;
+    }
+
+    private void SetLevel(uint node, uint index, uint level)
+    {
+        Require(index < 16 && level <= 255, "Invalid Realtek input channel.");
+        h.Set(node, 3, 0x7000 | (index << 8) | level);
+        Require(Level(node, index) == level, "Realtek did not accept the recording level.");
+    }
+
+    private void RequireIdle() =>
+        Require(layout.Converters.All(adc => h.Get(adc, 0xf06) == 0),
+            "Realtek capture is busy. Close other recording apps first.");
+
+    private void RequireJack() =>
+        Require(layout.Pins.Contains(jack.Node) && jack.Available(h), "The selected jack changed. Check the connection.");
+
+    internal void Prepare()
+    {
+        RequireIdle();
+        RequireJack();
+        foreach (var route in layout.Routes.Where(r => r.IndexOf(jack.Node) >= 0))
+        {
+            uint level = Level(route.Adc, 0);
+            uint max = (h.Parameter((h.Parameter(route.Adc, 9) & 8) != 0 ? route.Adc : jack.Group, 13) >> 8) & 127;
+            if ((level & 127) > max) continue;
+            uint selector = 0;
+            if (route.Selector)
+            {
+                selector = h.Get(route.Stage, 0xf01);
+                if (selector >= route.Sources.Length) continue;
+            }
+            else if (route.Stage != 0 && !AllMuted(route)) continue;
+            prior.Add(route.Adc, (level, selector));
+        }
+        Require(prior.Count > 0, "No idle Realtek recording path could be verified.");
+    }
+
+    internal void SwitchJack()
+    {
+        Require(prior.Count > 0, "Realtek recording was not prepared.");
+        RequireIdle();
+        RequireJack();
+        if (h.Get(jack.Node, 0xf07) != 0x20) h.Set(jack.Node, 0x707, 0x20);
+        CheckDirection();
+        AnalogJacks.MarkConverted(jack);
+    }
+
+    private bool AllMuted(AnalogRoute route)
+    {
+        for (uint i = 0; i < route.Sources.Length; i++)
+            if (Level(route.Stage, i) != Mute) return false;
+        return true;
+    }
+
+    private void CheckDirection() =>
+        Require(AnalogJacks.Plugged(h.Get(jack.Node, 0xf09)) && h.Get(jack.Node, 0xf07) == 0x20 &&
+            h.Get(jack.Node, 0xf1c) == jack.Config,
+            "The selected jack was unplugged or changed direction. Check the connection.");
+
+    private void CheckSource(AnalogRoute route)
+    {
+        if (route.Stage == 0) return;
+        uint index = (uint)route.IndexOf(jack.Node);
+        if (route.Selector)
+            Require(h.Get(route.Stage, 0xf01) == index, "Realtek changed the source selector.");
+        else
+            for (uint i = 0; i < route.Sources.Length; i++)
+                Require(Level(route.Stage, i) == (index == i ? 0 : Mute),
+                    "Realtek changed the selected input. Capture stopped.");
+    }
+
+    internal void Select()
+    {
+        CheckDirection();
+        var route = layout.RunningRoute(h, jack.Node, out tag);
+        Require(prior.ContainsKey(route.Adc), "Realtek chose an unavailable recording path.");
+        active = route;
+        SetLevel(route.Adc, 0, Mute | route.AdcGain);
+        uint index = (uint)route.IndexOf(jack.Node);
+        if (route.Selector)
+        {
+            selected = true;
+            h.Set(route.Stage, 0x701, index);
+        }
+        else if (route.Stage != 0)
+        {
+            // The line driver can enable its usual input when the stream starts.
+            // Isolate the requested pin while the converter is still muted.
+            for (uint i = 0; i < route.Sources.Length; i++)
+                if (i != index && Level(route.Stage, i) != Mute) SetLevel(route.Stage, i, Mute);
+            selected = true;
+            SetLevel(route.Stage, index, 0);
+        }
+        CheckSource(route);
+        CheckDirection();
+        Require(OwnsStream(), "The recording stream changed during setup.");
+        SetLevel(route.Adc, 0, route.AdcGain);
+    }
+
+    private bool OwnsStream() => active != null &&
+        layout.Converters.All(adc => h.Get(adc, 0xf06) == (adc == active.Adc ? tag : 0));
+
+    internal void Verify()
+    {
+        CheckDirection();
+        var route = active ?? throw new InvalidOperationException("No active Realtek recording path.");
+        Require(OwnsStream() && Level(route.Adc, 0) == route.AdcGain,
+            "Realtek changed the recording path. Check the jack before trying again.");
+        CheckSource(route);
+    }
+
+    internal void Release()
+    {
+        if (active is not { } route || !OwnsStream()) return;
+        SetLevel(route.Adc, 0, Mute | route.AdcGain);
+        if (!selected || route.Stage == 0) return;
+        uint index = (uint)route.IndexOf(jack.Node);
+        if (route.Selector)
+        {
+            if (h.Get(route.Stage, 0xf01) == index) h.Set(route.Stage, 0x701, prior[route.Adc].Selection);
+        }
+        else SetLevel(route.Stage, index, Mute);
+    }
+
+    internal void RestoreGain()
+    {
+        if (active is not { } route || layout.Converters.Any(adc => h.Get(adc, 0xf06) != 0)) return;
+        if (route.Stage != 0 && !route.Selector && !AllMuted(route)) return;
+        if (route.Selector && h.Get(route.Stage, 0xf01) != prior[route.Adc].Selection) return;
+        uint level = Level(route.Adc, 0);
+        if (level != prior[route.Adc].Gain && (level & 127) == route.AdcGain)
+            SetLevel(route.Adc, 0, prior[route.Adc].Gain);
+    }
+}

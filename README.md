@@ -10,11 +10,13 @@ The government level hackers had this ability long time ago. Now It's publicly s
 
 A TV played an eight-second tune a few centimetres from the right earpiece. Only the headphones’ speaker plug was connected to the PC’s **blue Line In**. CoilFlip detected **13 of 16 notes** in the recording. You can compare the two files below without installing anything.
 
-## Terms of Use
+## Open source and downloads
 
-**You may use CoilFlip only for your own individual experiments in a test environment you control. You may test only on yourself. Do not use CoilFlip to test or monitor anyone else.**
+The Windows desktop app, CLI, audio library and tests on this branch are available under the [MIT License](LICENSE). [Build from source](#build-from-source) · [Code signing policy](CODE_SIGNING.md) · [Privacy](PRIVACY.md)
 
-Do not record or stream anyone else, even with their permission. Keep test streams private and use only receivers you control. [Read the full Terms of Use](TERMS.md).
+The source version is **1.6.2**. The latest downloadable ZIP, **1.6.1**, predates this change. Its two EXEs are unsigned and its [original terms](https://github.com/memues/CoilFlip/blob/v1.6.1/TERMS.md) are included in that ZIP.
+
+Use your own test sounds in a controlled space. Avoid recording other people and stop if a conversation enters the recording. See the [responsible use guide](TERMS.md).
 
 ## Compare the melody and the recording
 
@@ -228,4 +230,21 @@ try {
 
 Audio stays local unless you start streaming. The receiver can retain audio. Users who can inspect FFmpeg’s command line may see the URL, key or passphrase. Plain RTMP and SRT without a passphrase transmit unencrypted audio. Local tests decoded RTMP, SRT and encrypted SRT. An untrusted RTMPS certificate was rejected. A trusted remote RTMPS receiver was not tested. A short SRT test lost about 0.35 seconds at shutdown. Leave a short silence before stopping.
 
-[Third-party notices](THIRD_PARTY.txt) · [Support the project on Patreon](https://www.patreon.com/gargamelus)
+## Build from source
+
+Use Windows x64 with the .NET 10 SDK. From the repository root, run the following in PowerShell. The default tests use fixtures and the two published WAVs. They do not start a live recording.
+
+```powershell
+dotnet restore --locked-mode
+dotnet build -c Release --no-restore -warnaserror
+dotnet run --project tests -c Release --no-build
+dotnet run --project desktop-tests -c Release --no-build
+dotnet publish src/App/App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o artifacts
+dotnet publish src/Cli/Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o cli-artifacts
+```
+
+The desktop executable is `artifacts/CoilFlip.exe` and the command-line executable is `cli-artifacts/coilflip-cli.exe`. Local builds are unsigned. Both use the library in `src/Core`. The optional vibration sensor firmware and FFmpeg are separate from the Windows source and build.
+
+**Removal.** Stop recording or streaming, close CoilFlip and delete the extracted folder. Exported recordings are separate. If a jack stayed in input mode, restore its playback role in the audio driver controls. Unplugging and reconnecting or restarting the PC may also restore it.
+
+[MIT License](LICENSE) · [Third-party notices](THIRD_PARTY.txt) · [Support the project on Patreon](https://www.patreon.com/gargamelus)

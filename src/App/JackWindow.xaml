@@ -1,0 +1,130 @@
+<Window x:Class="OrbitSoundCapture.JackWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Jack check  ·  CoilFlip" Width="680" Height="683" MinWidth="480" MinHeight="410"
+ Background="#191932" Foreground="#F3F2FF" FontFamily="Segoe UI" FontSize="14"
+ UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
+ WindowStartupLocation="CenterOwner" PreviewKeyDown="OnKey">
+ <Window.Resources>
+  <Style x:Key="Detail" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="#C8C8E2"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+   <Setter Property="LineHeight" Value="18"/>
+  </Style>
+  <Style x:Key="Port" TargetType="ListBoxItem">
+   <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+   <Setter Property="Foreground" Value="#F3F2FF"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="AutomationProperties.Name">
+    <Setter.Value>
+     <MultiBinding StringFormat="{}{0}, {1}, {2}, {3}, {4}">
+      <Binding Path="ColorName"/><Binding Path="Location"/><Binding Path="Role"/>
+      <Binding Path="Status"/><Binding Path="DeviceName"/>
+     </MultiBinding>
+    </Setter.Value>
+   </Setter>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ListBoxItem">
+      <Border Name="Card" Background="#252542" BorderBrush="#414160" BorderThickness="1"
+              CornerRadius="10" Padding="13,10" Margin="0,0,0,7">
+       <ContentPresenter HorizontalAlignment="Stretch"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True">
+        <Setter TargetName="Card" Property="BorderBrush" Value="#8988B2"/>
+       </Trigger>
+       <Trigger Property="IsSelected" Value="True">
+        <Setter TargetName="Card" Property="Background" Value="#353458"/>
+        <Setter TargetName="Card" Property="BorderBrush" Value="#B7ADF8"/>
+       </Trigger>
+       <Trigger Property="IsKeyboardFocusWithin" Value="True">
+        <Setter TargetName="Card" Property="BorderBrush" Value="#FFFFFF"/>
+       </Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+ </Window.Resources>
+ <Grid Margin="26,20">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <DockPanel Margin="0,0,0,14">
+   <Button Name="Refresh" DockPanel.Dock="Right" Content="Refresh" ToolTip="Check the audio jacks again (F5)"
+           Style="{StaticResource DialogClose}" Height="36" Width="98" Click="RefreshClick"/>
+   <StackPanel>
+    <TextBlock Text="AUDIO HARDWARE     /     LINE IN" Foreground="#87EDDA" FontSize="12" FontWeight="SemiBold"/>
+    <TextBlock Text="Jack check" Margin="0,4,0,0" FontSize="26" FontWeight="SemiBold" Foreground="White"/>
+   </StackPanel>
+  </DockPanel>
+  <ScrollViewer Name="Details" Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled" Focusable="False">
+   <StackPanel Margin="0,0,4,0">
+    <Border CornerRadius="10" Background="#30304F" Padding="15,12">
+     <StackPanel>
+      <TextBlock Name="RealtekNote" Style="{StaticResource Detail}" Foreground="#87EDDA"
+                 FontWeight="SemiBold" Visibility="Collapsed" Margin="0,0,0,8"/>
+      <TextBlock Name="Summary" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="White"
+                 LineHeight="20" AutomationProperties.LiveSetting="Polite"/>
+      <TextBlock Name="RearNote" Style="{StaticResource Detail}" Margin="0,6,0,0"/>
+      <Border Height="1" Background="#4F4F6E" Margin="0,11,0,9"/>
+      <TextBlock Text="Built-in speakers" FontWeight="SemiBold" Foreground="#87EDDA"/>
+      <TextBlock Name="SpeakerNote" Style="{StaticResource Detail}" Margin="0,3,0,0"/>
+     </StackPanel>
+    </Border>
+    <DockPanel Margin="0,15,0,9">
+     <TextBlock Name="Count" DockPanel.Dock="Right" Foreground="#C8C8E2" FontSize="13"/>
+     <TextBlock Text="Analog jacks" FontSize="16" FontWeight="SemiBold"/>
+    </DockPanel>
+    <ListBox Name="Ports" SelectionMode="Single" SelectionChanged="PortChanged"
+             Background="Transparent" BorderThickness="0" Padding="0" ItemContainerStyle="{StaticResource Port}"
+             ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+             AutomationProperties.Name="Physical analog jacks">
+     <ListBox.ItemTemplate>
+      <DataTemplate>
+       <Grid>
+        <Grid.ColumnDefinitions>
+         <ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="0.61*"/>
+        </Grid.ColumnDefinitions>
+        <Grid Width="22" Height="22" HorizontalAlignment="Left">
+         <Ellipse Fill="{Binding ColorHex, FallbackValue=#878798}" Stroke="#9AFFFFFF" StrokeThickness="1"/>
+         <Ellipse Fill="#191932" Width="10" Height="10"/>
+        </Grid>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+         <TextBlock Text="{Binding DeviceName}" FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="19"/>
+         <TextBlock Style="{StaticResource Detail}" Margin="0,2,0,0"><Run Text="{Binding ColorName, Mode=OneWay}"/>  ·  <Run Text="{Binding Location, Mode=OneWay}"/></TextBlock>
+        </StackPanel>
+        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+         <TextBlock Name="Role" Text="{Binding Role}" FontWeight="SemiBold" TextAlignment="Right" TextWrapping="Wrap" LineHeight="19"/>
+         <TextBlock Text="{Binding Status}" TextAlignment="Right" Style="{StaticResource Detail}" Margin="0,2,0,0"/>
+        </StackPanel>
+       </Grid>
+       <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding CanUse}" Value="True">
+         <Setter TargetName="Role" Property="Foreground" Value="#87EDDA"/>
+        </DataTrigger>
+       </DataTemplate.Triggers>
+      </DataTemplate>
+     </ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock Name="EmptyState" Visibility="Collapsed" Background="#252542" Padding="20,22"
+               Text="No external analog jacks reported. For a pickup test, connect a passive speaker or headphones to a physical Line In and refresh."
+               TextAlignment="Center" TextWrapping="Wrap" Foreground="#D7D7EB" LineHeight="20"/>
+    <TextBlock Style="{StaticResource Detail}" Margin="0,7,0,8"
+               Text="Use only passive speakers or headphones. Never connect an amplifier’s speaker output to Line In. Avoid the pink microphone input."/>
+   </StackPanel>
+  </ScrollViewer>
+  <StackPanel Grid.Row="2">
+   <Border Height="1" Background="#3C3C59" Margin="0,6,0,9"/>
+   <TextBlock Name="SelectionHint" Style="{StaticResource Detail}" Margin="0,0,0,11"
+              AutomationProperties.LiveSetting="Polite"/>
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Button Name="UseLineIn" Content="Use Line In" IsEnabled="False" Click="UseClick"
+            Height="42" Background="#87EDDA" BorderBrush="Transparent" Foreground="#161634" FontSize="15"/>
+    <Button Name="Dismiss" Grid.Column="2" Content="Close" Click="DismissClick" Style="{StaticResource DialogClose}"/>
+   </Grid>
+  </StackPanel>
+ </Grid>
+</Window>

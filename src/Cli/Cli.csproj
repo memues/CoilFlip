@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AssemblyName>coilflip-cli</AssemblyName>
+    <RootNamespace>AnalogSpeaker.Cli</RootNamespace>
+    <ApplicationIcon>../App/Orbit.ico</ApplicationIcon>
+    <Product>CoilFlip</Product>
+    <Description>CoilFlip CLI</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Core.csproj" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <Compile Include="../App/LineInput.cs" Link="Audio/LineInput.cs" />
+    <Compile Include="../App/AutoPair.cs" Link="Audio/AutoPair.cs" />
+    <Compile Include="../App/JackInspector.cs" Link="Audio/JackInspector.cs" />
+    <Compile Include="../App/JackTopology.cs" Link="Audio/JackTopology.cs" />
+    <Compile Include="../App/WasapiEngine.cs" Link="Audio/WasapiEngine.cs" />
+    <Compile Include="../App/DuplexCapture.cs" Link="Audio/DuplexCapture.cs" />
+  </ItemGroup>
+</Project>

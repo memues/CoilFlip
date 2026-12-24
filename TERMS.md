@@ -1,14 +1,14 @@
-# CoilFlip Terms of Use
+# CoilFlip license and responsible use
 
-## Individual self-experiments only
+The open source desktop app, CLI, library and tests in this tree are distributed under the [MIT License](LICENSE). Keep the copyright and license notice with copies and substantial portions of the software. Dependencies retain their [own licenses](THIRD_PARTY.txt).
 
-**You may use CoilFlip only for your own individual experiments in a test environment you control. You may test only on yourself. You may not use CoilFlip on or to monitor any other person.**
+## Responsible use
 
-This restriction applies to the desktop app, command-line tool, all recording modes, analysis, playback and streaming.
+These recommendations describe how to run a private experiment. They add no conditions to the MIT License.
 
-- Use your own equipment, your own voice or sounds, and test signals you generate or have permission to use.
-- Keep your test environment private. Do not use CoilFlip to listen to, capture, record, analyze or transmit another person’s voice, conversations, activities or other sounds they make. This applies even if they agree to participate.
-- If anyone else enters the test area or their audio reaches the input, stop the experiment. Do not retain, replay or share any incidental recording of another person.
-- If you test streaming, send only your own test audio to a private receiver you control. Public broadcasts and monitoring other people are outside the permitted use.
+- Use your own test audio and equipment in a controlled space. Avoid recording other people. Stop the experiment if a conversation enters the recording.
+- Check which input and output are selected. A passive headphone driver can pick up nearby sounds. A converted jack can stay in input mode after closing the app.
+- Close unrelated applications before recording a playback device. Use a private receiver you control for streaming and protect your stream credentials.
+- Use only passive drivers on switchable jacks. Never connect an amplified speaker output to a computer audio port. Turn the listening level down before playback.
 
-These terms apply to CoilFlip. Third-party components remain subject to their respective licenses.
+See [Privacy](PRIVACY.md) for recording, storage and network behavior. Earlier downloads include their original terms. The [v1.6.1 terms](https://github.com/memues/CoilFlip/blob/v1.6.1/TERMS.md) remain available with that version.

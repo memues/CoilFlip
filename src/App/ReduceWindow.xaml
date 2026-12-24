@@ -1,0 +1,88 @@
+<Window x:Class="OrbitSoundCapture.ReduceWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Reduce playback  ·  CoilFlip" Width="664" Height="682" MinWidth="505" MinHeight="440"
+ WindowStartupLocation="CenterOwner" Background="#191932" Foreground="#F3F2FF"
+ FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
+ PreviewKeyDown="OnKey" StateChanged="OnWindowState" Closing="OnClosing">
+ <Window.Resources>
+  <Style x:Key="Caption" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="#C8C8E2"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+   <Setter Property="LineHeight" Value="19"/>
+  </Style>
+ </Window.Resources>
+ <Grid Margin="28,22,28,20">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition/>
+   <RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <StackPanel>
+   <DockPanel>
+    <Border DockPanel.Dock="Right" CornerRadius="14" Padding="11,5" Background="#30304F">
+     <StackPanel Orientation="Horizontal">
+      <Ellipse Name="Led" Width="8" Height="8" Fill="#BDBCD8" Margin="0,0,8,0"/>
+      <TextBlock Name="Status" Text="Ready" FontSize="13" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+     </StackPanel>
+    </Border>
+    <TextBlock Name="Route" Foreground="#87EDDA" FontSize="12" FontWeight="SemiBold"/>
+   </DockPanel>
+   <TextBlock Text="Reduce playback" Margin="0,6,0,12" FontSize="26" Foreground="White" FontWeight="SemiBold"/>
+  </StackPanel>
+  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel Margin="0,0,4,8">
+    <TextBlock Text="Play your own test audio through the selected output while recording from a physical Line In. CoilFlip looks for matching sound and tries to reduce it."
+               LineHeight="21" TextWrapping="Wrap"/>
+    <Border Background="#292945" CornerRadius="10" Padding="15,12" Margin="0,13,0,8">
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="112"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="10"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <TextBlock Text="Line In" FontWeight="SemiBold" Foreground="#87EDDA"/>
+      <TextBlock Name="SourceText" Grid.Column="1" TextTrimming="CharacterEllipsis"/>
+      <TextBlock Text="Playback" Grid.Row="2" FontWeight="SemiBold" Foreground="#CAB7FF"/>
+      <TextBlock Name="OutputText" Grid.Row="2" Grid.Column="1" TextTrimming="CharacterEllipsis"/>
+     </Grid>
+    </Border>
+    <TextBlock Style="{StaticResource Caption}"
+               Text="The mono reference includes all apps playing on this output. It stays in memory. No microphone or streaming. Only a reduced result can be played or saved."/>
+    <Border Height="1" Background="#3C3C59" Margin="0,15,0,12"/>
+    <DockPanel>
+     <ComboBox Name="Duration" DockPanel.Dock="Right" Width="136" AutomationProperties.Name="Recording length"/>
+     <TextBlock Text="Recording length" FontWeight="SemiBold"/>
+    </DockPanel>
+    <DockPanel Margin="0,13,0,7">
+     <TextBlock Name="GainText" DockPanel.Dock="Right" Text="+60 dB" FontWeight="SemiBold" Foreground="#87EDDA"/>
+     <TextBlock Text="Post-recording gain" FontWeight="SemiBold"/>
+    </DockPanel>
+    <Slider Name="Gain" Minimum="0" Maximum="60" Value="60" TickFrequency="3" IsSnapToTickEnabled="True"
+            IsMoveToPointEnabled="True" ValueChanged="GainChanged" AutomationProperties.Name="Result gain in decibels"/>
+    <TextBlock Name="GainHint" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+   </StackPanel>
+  </ScrollViewer>
+  <StackPanel Grid.Row="2">
+   <ProgressBar Name="Progress" Minimum="0" Maximum="1" Height="7" Margin="0,7,0,11" BorderThickness="0"
+                Foreground="#87EDDA" Background="#393952" AutomationProperties.Name="Recording progress"/>
+   <Border Background="#30304F" CornerRadius="9" Padding="12,9" Margin="0,0,0,14" MinHeight="57">
+    <ScrollViewer MaxHeight="80" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <TextBlock Name="Notice" TextWrapping="Wrap" LineHeight="19" FontSize="13" Foreground="#ECECFB"
+                AutomationProperties.LiveSetting="Polite"
+                Text="Use your own test audio. Never record others. Close this window to clear the audio from memory."/>
+    </ScrollViewer>
+   </Border>
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Button Name="Start" Content="Start recording" Click="StartClick" Grid.ColumnSpan="3" Height="42" FontSize="15"
+            Background="#87EDDA" Foreground="#161634" BorderBrush="Transparent"/>
+    <Button Name="Play" Content="Play" Click="PlayClick" Height="42" IsEnabled="False" Visibility="Collapsed"
+            Background="#87EDDA" Foreground="#161634" BorderBrush="Transparent"/>
+    <Button Name="Save" Content="Save WAV" Click="SaveClick" Grid.Column="2" Height="42" IsEnabled="False"
+            Foreground="#251847" Background="#CAB7FF" BorderBrush="Transparent" Visibility="Collapsed"/>
+    <Button Grid.Column="4" Name="Dismiss" Content="Close" Click="DismissClick" Style="{StaticResource DialogClose}"/>
+   </Grid>
+   <TextBlock Style="{StaticResource Caption}" Margin="0,10,0,0" HorizontalAlignment="Center"
+              Text="Press Esc to stop. Recording also stops if you minimize the window."/>
+  </StackPanel>
+ </Grid>
+</Window>

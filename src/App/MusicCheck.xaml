@@ -1,0 +1,23 @@
+<Window x:Class="OrbitSoundCapture.MusicCheck"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Music test  ·  CoilFlip"
+ Width="660" SizeToContent="Height" Background="#191932" FontFamily="Segoe UI" WindowStartupLocation="CenterOwner"
+ ResizeMode="NoResize" PreviewKeyDown="OnKey" Closing="OnClosing">
+ <StackPanel Margin="28,22">
+  <TextBlock Name="Route" Foreground="#87EDDA" FontWeight="SemiBold" Text="MUSIC TEST     /     LINE IN"/>
+  <TextBlock Name="Heading" Text="Play a melody and hear the recording" Margin="0,16,0,8" Foreground="White" FontSize="26" FontWeight="SemiBold"/>
+  <TextBlock Name="Prompt" FontSize="16" MinHeight="80" TextWrapping="Wrap" Foreground="#F0F0FD" LineHeight="23"
+    Text="Place the passive driver near a separate speaker. CoilFlip plays an 8-second melody, records about 11 seconds through Line In, then plays back only the amplified recording. You may hear other sounds in the room."/>
+  <ProgressBar Name="Progress" Foreground="#77E2CC" Background="#393952" BorderThickness="0" Margin="0,14,0,18"
+               Minimum="0" Maximum="1" Height="8" AutomationProperties.Name="Test progress"/>
+  <Grid>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+   <Button Name="Start" Content="Start music test" Click="Clicked" Background="#87EDDA" Foreground="#161634" BorderThickness="0" Height="42" FontSize="15"/>
+   <Button Name="Dismiss" Grid.Column="2" Click="Exit" Style="{StaticResource DialogClose}" Content="Close"/>
+  </Grid>
+  <TextBlock Name="SourceText" TextTrimming="CharacterEllipsis" Foreground="#CBCBE1" Margin="0,16,0,2"/>
+  <TextBlock Name="OutputText" TextTrimming="CharacterEllipsis" Foreground="#CBCBE1" Margin="0,0,0,10"/>
+  <TextBlock Text="Closing this window clears the audio from memory. Press Esc to stop and close." Foreground="#CBCBE1"/>
+ </StackPanel>
+</Window>

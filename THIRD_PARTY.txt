@@ -27,7 +27,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-.NET Runtime, Windows Desktop
+.NET Runtime, Windows Desktop and System.IO.Ports 10.0.0
 https://github.com/dotnet/runtime
 https://github.com/dotnet/wpf
 The MIT License (MIT)

@@ -1,0 +1,167 @@
+<Window x:Class="OrbitSoundCapture.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:OrbitSoundCapture"
+ Title="CoilFlip" Width="1060" Height="824" MinWidth="900" MinHeight="605"
+ WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="14" Foreground="{StaticResource Ink}"
+ Background="#F5F5FB" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
+ PreviewKeyDown="OnKeyDown" Closing="OnClosing">
+ <Grid Background="#F5F5FB">
+  <Grid.RowDefinitions><RowDefinition Height="75"/><RowDefinition/></Grid.RowDefinitions>
+  <Border Background="White" Padding="26,0" BorderThickness="0,0,0,1" BorderBrush="#E5E5EF">
+   <DockPanel LastChildFill="False">
+    <Grid VerticalAlignment="Center" Width="41" Height="41">
+     <Ellipse Fill="#5D41D4"/>
+     <Path Stroke="White" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M10,17 L10,24 M15,12 L15,29 M20,8 L20,33 M25,14 L25,27 M30,17 L30,24"/>
+     <Ellipse Margin="28,7,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Height="5" Width="5" Fill="#82F0D6"/>
+    </Grid>
+    <StackPanel VerticalAlignment="Center" Margin="12,0,0,2">
+     <TextBlock Text="CoilFlip" FontSize="21" FontWeight="Bold"/>
+     <TextBlock Name="PersonalUse" Text="Use your own test audio." Foreground="#565876" FontSize="12"/>
+    </StackPanel>
+    <Button Content="Help" Click="Help" DockPanel.Dock="Right" Name="HelpButton"/>
+    <Button Content="Patreon" Click="PatreonClick" DockPanel.Dock="Right" Name="PatreonButton" Margin="0,0,9,0"
+            Foreground="#754022" Background="#FFF3E9" BorderBrush="#F2D9C4" ToolTip="Open the gargamelus page on Patreon"/>
+    <Button Content="Fan speed" Click="InspectFan" DockPanel.Dock="Right" Name="FanButton" Margin="0,0,9,0"
+            ToolTip="Read the current fan speed of a supported AMD graphics card"/>
+    <Button Content="Live stream" Click="StreamClick" DockPanel.Dock="Right" Name="BroadcastButton" Margin="0,0,9,0"
+            ToolTipService.ShowOnDisabled="True"
+            Foreground="#145C52" BorderBrush="#ACDFCF" Background="#E3F8F2"/>
+    <Button Content="Reduce playback" Click="ReduceClick" DockPanel.Dock="Right" Name="ReduceButton" Margin="0,0,9,0"
+            Visibility="Collapsed" IsEnabled="False" ToolTipService.ShowOnDisabled="True"
+            Foreground="#5D41C1" BorderBrush="#D5CCFC" Background="#F5F3FF"/>
+   </DockPanel>
+  </Border>
+  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <Grid Margin="25,22" MaxWidth="1580" MinHeight="542">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="302"/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Border Style="{StaticResource Card}" Padding="20,18">
+     <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <StackPanel>
+       <DockPanel>
+        <Button Name="Refresh" DockPanel.Dock="Right" FontFamily="Segoe MDL2 Assets" FontSize="14" Content="&#xE72C;" Click="OnRefresh"
+           Height="29" Width="32" Padding="0" ToolTip="Refresh devices" AutomationProperties.Name="Refresh devices"/>
+        <Button Name="JackHelp" DockPanel.Dock="Right" Content="Jack check" Click="ShowJackCheck" ToolTip="Inspect analog jacks and select a verified Line In without recording" Margin="5,0,6,0" Height="29" Padding="8,0" FontSize="12" Foreground="#185E51"/>
+        <TextBlock FontSize="18" FontWeight="SemiBold" Text="Audio source"/>
+       </DockPanel>
+       <StackPanel Name="SourceControls">
+        <Border Background="#F0EFF8" CornerRadius="9" Padding="3" Height="40" Margin="0,15,0,15">
+         <UniformGrid Columns="3">
+          <RadioButton x:Name="Headphones" Style="{StaticResource Segment}" GroupName="Input" Checked="SwitchSource" Content="Speaker" IsChecked="True"/>
+          <RadioButton x:Name="Vibration" Style="{StaticResource Segment}" GroupName="Input" Checked="SwitchSource" Content="Vibration"/>
+          <RadioButton x:Name="SystemSound" Style="{StaticResource Segment}" GroupName="Input" Content="Audio output" Checked="SwitchSource"/>
+         </UniformGrid>
+        </Border>
+        <ComboBox Name="SensorKind" Visibility="Collapsed" Margin="0,0,0,8" AutomationProperties.Name="Sensor type" SelectionChanged="InputChanged"/>
+        <Grid>
+         <ComboBox Name="Inputs" ToolTip="{Binding SelectedItem,RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Recording device" SelectionChanged="InputChanged"/>
+         <TextBlock Name="PortHint" Text="Select the Pico port" Visibility="Collapsed" IsHitTestVisible="False"
+                    Margin="12,0,25,0" Foreground="#60627C" FontSize="13"/>
+        </Grid>
+        <TextBlock Name="InputHint" Style="{StaticResource Hint}" Margin="0,8,0,15" MinHeight="40"/>
+        <DockPanel Name="LineControls" Visibility="Collapsed" Margin="0,0,0,10">
+         <TextBlock Text="Channel" Style="{StaticResource Label}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+         <Button Name="Music" DockPanel.Dock="Right" Click="MusicClick" Content="Music test" Margin="7,0,0,0" Padding="8,0" Height="36" ToolTipService.ShowOnDisabled="True"/>
+         <ComboBox Name="LineChannel" AutomationProperties.Name="Speaker channel" MaxDropDownHeight="275"/>
+        </DockPanel>
+        <CheckBox Name="Unlimited" Content="Unlimited recording" Visibility="Collapsed"
+                  VerticalContentAlignment="Center" Margin="0,0,0,12" FontSize="13" Foreground="#433572"
+                  Checked="DurationChanged" Unchecked="DurationChanged" ToolTip="Write directly to WAV files. Recording continues when minimized."/>
+       </StackPanel>
+       <Border Height="1" Background="#E9E9F3"/>
+       <StackPanel Name="MonitorControls">
+        <TextBlock Text="Playback device" Style="{StaticResource Label}" Margin="0,15,0,7"/>
+        <Grid>
+         <ComboBox Name="Speakers" ToolTip="{Binding SelectedItem,RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Playback device"/>
+         <TextBlock Name="PlaybackHint" Text="No separate playback device" Visibility="Collapsed" IsHitTestVisible="False"
+                    Margin="12,0,25,0" Foreground="#60627C" FontSize="13"/>
+        </Grid>
+        <DockPanel Margin="0,15,0,8">
+         <TextBlock DockPanel.Dock="Right" x:Name="VolumeValue" Text="100%" Foreground="#674ACB" FontWeight="SemiBold" FontSize="13"/>
+         <TextBlock Style="{StaticResource Label}" Margin="0" Text="Playback volume"/>
+        </DockPanel>
+        <Slider x:Name="Volume" Minimum="1" Maximum="100" Value="100" IsMoveToPointEnabled="True" IsSnapToTickEnabled="True" ValueChanged="SliderChange" AutomationProperties.Name="Playback volume"/>
+       </StackPanel>
+       <Border Height="1" Background="#E9E9F3" Margin="0,15"/>
+       <StackPanel Name="FilterSettings">
+        <DockPanel>
+         <TextBlock Name="StrengthValue" DockPanel.Dock="Right" Text="Off" Foreground="#674ACB" FontWeight="SemiBold" FontSize="13"/>
+         <TextBlock Style="{StaticResource Label}" Margin="0" Text="Noise reduction"/>
+        </DockPanel>
+        <Slider Name="Strength" Margin="0,9,0,6" Maximum="100" Value="0" IsMoveToPointEnabled="True" IsSnapToTickEnabled="True" TickFrequency="5" ValueChanged="SliderChange" AutomationProperties.Name="Local noise reduction"/>
+        <TextBlock Name="FilterHint" Style="{StaticResource Hint}" Text="The model runs locally. Set this to zero to turn off noise reduction."/>
+        <StackPanel Name="BoostControls" Visibility="Collapsed" Margin="0,7,0,0">
+         <DockPanel>
+          <TextBlock Name="GainValue" DockPanel.Dock="Right" Text="+60 dB" Foreground="#674ACB" FontWeight="SemiBold" FontSize="13"/>
+          <TextBlock Style="{StaticResource Label}" Margin="0" Text="Post-recording gain" ToolTip="Adjust playback and WAV export levels. The original signal stays intact."/>
+         </DockPanel>
+         <Slider Name="Gain" Margin="0,8,0,0" Maximum="60" Minimum="0" Value="60" IsMoveToPointEnabled="True" IsSnapToTickEnabled="True" TickFrequency="3" ValueChanged="SliderChange" AutomationProperties.Name="Post-recording gain in decibels"/>
+        </StackPanel>
+       </StackPanel>
+      </StackPanel>
+      <StackPanel Grid.Row="2" Margin="0,17,0,0">
+       <DockPanel>
+        <Button Name="Compare" DockPanel.Dock="Right" Content="Compare channels" Click="CompareClick" Padding="10,0" Margin="8,0,0,0" Visibility="Collapsed"/>
+        <Button Name="Example" Content="Open sample" Click="LoadDemo" Padding="7,0"/>
+       </DockPanel>
+       <TextBlock Name="ExampleHint" Style="{StaticResource Hint}" Margin="0,6,0,0" HorizontalAlignment="Center" Text="Try it without a recording device."/>
+      </StackPanel>
+     </Grid>
+    </Border>
+    <Grid Grid.Column="2">
+     <Grid.RowDefinitions><RowDefinition Height="*" MinHeight="300"/><RowDefinition Height="17"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <Border Background="#191932" Padding="22,19,22,18" CornerRadius="16">
+      <Grid>
+       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <DockPanel>
+        <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right">
+         <TextBlock Name="ClockText" FontFamily="Consolas" FontWeight="Bold" Foreground="#FFFFFF" FontSize="28" Text="00:00.0"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+         <Ellipse Name="Led" Fill="#81EBD0" Width="9" Height="9" Margin="0,0,10,0"/>
+         <TextBlock Name="Status" Foreground="#F3F2FF" Text="Ready to record" FontSize="16" FontWeight="SemiBold"/>
+        </StackPanel>
+       </DockPanel>
+       <local:Waveform x:Name="Wave" Grid.Row="1" MinHeight="165" Margin="0,11,0,10" ClipToBounds="True"/>
+       <DockPanel Grid.Row="2" Margin="0,0,0,5">
+        <TextBlock Name="LevelTitle" Foreground="#BDBCD8" FontSize="12" Text="SIGNAL LEVEL"/>
+        <TextBlock Foreground="#DDDDF2" FontFamily="Consolas" HorizontalAlignment="Right" Name="Db" Text="−∞ dBFS"/>
+       </DockPanel>
+       <Grid Grid.Row="3" Height="7" Margin="0,4,0,2" SizeChanged="AdjustMeter">
+        <Border Background="#373654" CornerRadius="3"/>
+        <Border x:Name="Bar" Background="#82EAD4" CornerRadius="3" HorizontalAlignment="Left" Width="0"/>
+       </Grid>
+      </Grid>
+     </Border>
+     <Border Grid.Row="2" Style="{StaticResource Card}" Padding="21,17">
+      <StackPanel>
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Button x:Name="Record" Foreground="White" Background="#6545D1" BorderBrush="Transparent" Click="RecordClick" Height="43" FontSize="14" Content="Start recording"/>
+        <Button Grid.Column="2" x:Name="Pause" Click="PauseClick" IsEnabled="False" Height="43" Content="Pause"/>
+        <Button Grid.Column="4" x:Name="Stop" Click="StopClick" IsEnabled="False" Height="43" Content="Stop · Esc"/>
+       </Grid>
+       <Border Height="1" Background="#E8E8F2" Margin="0,16,0,14"/>
+       <DockPanel>
+        <Button DockPanel.Dock="Right" Name="SelectAll" Height="29" FontSize="12" Click="SelectFull" Padding="9,0" Content="Select all" IsEnabled="False"/>
+        <Button DockPanel.Dock="Right" Name="Raw" Height="29" FontSize="12" Click="ExportCsv" Padding="9,0" Content="Raw CSV" Visibility="Collapsed"
+                Margin="0,0,6,0" ToolTip="Save all raw ADC readings"/>
+        <TextBlock Name="Selection" Text="48 kHz   /   Mono   /   16-bit PCM" Style="{StaticResource Hint}" FontWeight="SemiBold"/>
+       </DockPanel>
+       <Border Name="MessageBoxArea" CornerRadius="8" Background="#F2F0FD" MinHeight="55" Margin="0,11,0,14" Padding="12,7">
+        <TextBlock Name="Message" Foreground="#514580" TextWrapping="Wrap" FontSize="13" LineHeight="19"/>
+       </Border>
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Button Name="Listen" Content="Play" IsEnabled="False" Click="ListenClick" ToolTipService.ShowOnDisabled="True"/>
+        <Button Grid.Column="2" Name="Save" Content="Save WAV" Click="SaveClick" Foreground="#5D41C1" Background="#F5F3FF" BorderBrush="#D5CCFC" IsEnabled="False"/>
+        <Button Grid.Column="4" Name="ClearTake" Content="Clear recording" Click="ClearClick" IsEnabled="False"/>
+       </Grid>
+      </StackPanel>
+     </Border>
+    </Grid>
+   </Grid>
+  </ScrollViewer>
+ </Grid>
+</Window>

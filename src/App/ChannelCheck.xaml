@@ -1,0 +1,41 @@
+<Window x:Class="OrbitSoundCapture.ChannelCheck"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Compare channels  ·  CoilFlip" Width="626" SizeToContent="Height"
+ Background="#191932" FontFamily="Segoe UI" WindowStartupLocation="CenterOwner"
+ ResizeMode="NoResize" PreviewKeyDown="OnKey" Closing="OnClosing">
+ <StackPanel Margin="30,24">
+  <TextBlock Foreground="#87EDDA" FontWeight="SemiBold" Text="LINE IN     /     LEFT AND RIGHT     /     10 SECONDS"/>
+  <TextBlock Name="Heading" Text="Compare channels" Margin="0,14,0,8" Foreground="White" FontSize="26" FontWeight="SemiBold"
+             AutomationProperties.LiveSetting="Polite"/>
+  <ScrollViewer MaxHeight="206" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <TextBlock Name="Prompt" FontSize="16" MinHeight="94" TextWrapping="Wrap" Foreground="#F0F0FD" LineHeight="23"
+     Text="Stay quiet for 2 seconds. When prompted, say “ah” at normal volume from 2–3 cm away. Test the left earpiece, then the right. For one passive speaker, repeat the same sound twice. Keep it still and avoid blowing on it."/>
+  </ScrollViewer>
+  <Border Name="GuidancePanel" Visibility="Collapsed" Background="#30304F" CornerRadius="9" Padding="13,10" Margin="0,8,0,0">
+   <TextBlock Name="Guidance" FontSize="14" Foreground="#F3F2FF" TextWrapping="Wrap" LineHeight="20"
+              AutomationProperties.LiveSetting="Polite"/>
+  </Border>
+  <ProgressBar Name="Progress" Foreground="#77E2CC" Background="#393952" BorderThickness="0" Margin="0,14,0,18"
+               Minimum="0" Maximum="480000" Height="8" AutomationProperties.Name="Test progress"/>
+  <DockPanel>
+   <Button Name="UseChannel" IsEnabled="False" Visibility="Collapsed" Click="AcceptChannel" Width="268" Margin="0,0,12,0"
+           Background="#87EDDA" Foreground="#161634" BorderBrush="Transparent" Height="42" FontSize="15"/>
+   <Button Name="Start" Content="Start" Click="Clicked" Height="42" FontSize="15">
+    <Button.Style>
+     <Style TargetType="Button" BasedOn="{StaticResource DialogClose}">
+      <Style.Triggers>
+       <DataTrigger Binding="{Binding ElementName=UseChannel, Path=IsEnabled}" Value="False">
+        <Setter Property="Background" Value="#87EDDA"/>
+        <Setter Property="Foreground" Value="#161634"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+       </DataTrigger>
+      </Style.Triggers>
+     </Style>
+    </Button.Style>
+   </Button>
+  </DockPanel>
+  <TextBlock Name="SourceText" TextTrimming="CharacterEllipsis" Foreground="#CBCBE1" Margin="0,16,0,4"/>
+  <TextBlock Text="Audio is cleared after the test. Press Esc to close without changing channels." Foreground="#CBCBE1" TextWrapping="Wrap"/>
+ </StackPanel>
+</Window>

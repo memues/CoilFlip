@@ -1,0 +1,49 @@
+name: Build and test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet restore --locked-mode
+      - run: dotnet build -c Release --no-restore -warnaserror
+      - run: dotnet run --project tests -c Release --no-build
+      - run: dotnet run --project desktop-tests -c Release --no-build
+      - run: dotnet publish src/Cli/Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o cli-artifacts
+      - name: Check the English CLI and the streaming confirmation
+        shell: pwsh
+        run: |
+          $usage = ./cli-artifacts/coilflip-cli.exe --help | Out-String
+          if ($LASTEXITCODE -ne 0 -or !$usage.Contains('Use your own test audio.') -or !$usage.Contains('Type YES') -or !$usage.Contains('jacks [--green]') -or !$usage.Contains('--input green')) {
+            throw 'Missing English CLI instructions.'
+          }
+      - run: ./cli-artifacts/coilflip-cli.exe --version
+      - name: Inspect speaker metadata without opening audio
+        shell: pwsh
+        run: |
+          $result = ./cli-artifacts/coilflip-cli.exe jacks --speakers | Out-String
+          if ($LASTEXITCODE -ne 0 -or !$result.Contains('metadata only')) { throw 'Speaker inspection failed.' }
+      - name: Reduce the published headphone test offline
+        shell: pwsh
+        run: |
+          ./cli-artifacts/coilflip-cli.exe reduce-files --line samples/line-in.wav --reference samples/reference.wav --out reduced.wav
+          if ($LASTEXITCODE -ne 0 -or (Get-Item reduced.wav).Length -ne (44 + 11 * 48000 * 2)) {
+            throw 'The reduced example must be an 11-second PCM16 WAV.'
+          }
+      - run: dotnet publish src/App/App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o artifacts
+      - name: Run silent self-test
+        shell: pwsh
+        run: |
+          $app = Start-Process './artifacts/CoilFlip.exe' -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
+          if ($app.ExitCode -ne 0) { throw "Self-test failed." }

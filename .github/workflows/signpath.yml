@@ -1,0 +1,129 @@
+name: Sign CoilFlip for Windows
+
+# Requires prior SignPath Foundation approval. Configure the SignPath release
+# policy to require a human approver and restrict it to this workflow on main.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'memues/CoilFlip' &&
+      github.ref == 'refs/heads/main' &&
+      vars.SIGNPATH_ENABLED == 'true' &&
+      vars.SIGNPATH_ORGANIZATION_ID != '' &&
+      vars.SIGNPATH_PROJECT_SLUG != '' &&
+      vars.SIGNPATH_SIGNING_POLICY_SLUG != '' &&
+      vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG != ''
+    runs-on: windows-latest
+    timeout-minutes: 20
+    outputs:
+      artifact: ${{ steps.unsigned.outputs.artifact-id }}
+      version: ${{ steps.metadata.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet restore --locked-mode
+      - run: dotnet build -c Release --no-restore -warnaserror
+      - run: dotnet run --project tests -c Release --no-build
+      - run: dotnet run --project desktop-tests -c Release --no-build
+      - name: Publish the desktop app and CLI
+        shell: pwsh
+        run: |
+          foreach ($project in 'App', 'Cli') {
+            dotnet publish "src/$project/$project.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:ContinuousIntegrationBuild=true -o "publish/$project"
+            if ($LASTEXITCODE -ne 0) { throw "Publish failed for $project" }
+          }
+      - name: Check the product and source version of both executables
+        id: metadata
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'A stable project version is required.' }
+          $expected = "$version+$env:GITHUB_SHA"
+          New-Item -ItemType Directory -Path unsigned | Out-Null
+          foreach ($path in 'publish/App/CoilFlip.exe', 'publish/Cli/coilflip-cli.exe') {
+            $file = Get-Item -LiteralPath $path
+            if ($file.VersionInfo.ProductName -cne 'CoilFlip' -or $file.VersionInfo.ProductVersion -cne $expected) {
+              throw "Unexpected product or version in $path"
+            }
+            Copy-Item -LiteralPath $file.FullName -Destination unsigned
+          }
+          "version=$expected" >> $env:GITHUB_OUTPUT
+      - name: Upload the two files for provenance checks
+        id: unsigned
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-windows-${{ github.run_attempt }}
+          path: |
+            unsigned/CoilFlip.exe
+            unsigned/coilflip-cli.exe
+          if-no-files-found: error
+          retention-days: 3
+
+  sign:
+    needs: build
+    runs-on: windows-latest
+    environment: signpath-release
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 90
+    steps:
+      # Do not check out or run repository code in this job.
+      - name: Request signing and wait for manual approval in SignPath
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ needs.build.outputs.artifact }}
+          parameters: |
+            version: ${{ toJSON(needs.build.outputs.version) }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 4200
+          output-artifact-directory: signed
+      - name: Verify both signatures, timestamps and versions
+        shell: pwsh
+        env:
+          EXPECTED_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          $files = @(Get-ChildItem -LiteralPath signed -Force)
+          if ($files.Count -ne 2) { throw 'Expected exactly two signed files.' }
+          $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object -Property FullName -Descending | Select-Object -First 1
+          if (!$tool) { throw 'The Windows SDK SignTool was not found.' }
+          $publisher = $null
+          foreach ($name in 'CoilFlip.exe', 'coilflip-cli.exe') {
+            $file = Get-Item -LiteralPath "signed/$name"
+            if ($file.PSIsContainer -or $file.LinkType -or $file.Name -cne $name -or
+                $file.VersionInfo.ProductName -cne 'CoilFlip' -or $file.VersionInfo.ProductVersion -cne $env:EXPECTED_VERSION) {
+              throw "Unexpected signed file or version for $name"
+            }
+            & $tool.FullName verify /pa /all /tw $file.FullName
+            if ($LASTEXITCODE -ne 0) { throw "Authenticode or timestamp verification failed for $name" }
+            $sig = Get-AuthenticodeSignature -LiteralPath $file.FullName
+            if ($sig.Status -ne 'Valid' -or $sig.SignatureType -ne 'Authenticode' -or !$sig.TimeStamperCertificate) {
+              throw "Missing or invalid embedded signature or timestamp for $name"
+            }
+            if ($publisher -and $publisher -ne $sig.SignerCertificate.Thumbprint) { throw 'Signing certificates differ.' }
+            $publisher = $sig.SignerCertificate.Thumbprint
+          }
+      - name: Retain both verified executables for release review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-windows-${{ github.run_attempt }}
+          path: |
+            signed/CoilFlip.exe
+            signed/coilflip-cli.exe
+          if-no-files-found: error
+          retention-days: 7

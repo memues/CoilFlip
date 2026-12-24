@@ -1,0 +1,119 @@
+<Window x:Class="OrbitSoundCapture.StreamingWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Live stream  ·  CoilFlip"
+ Background="#191932" Foreground="#F3F2FF" FontFamily="Segoe UI" FontSize="14"
+ Width="668" Height="704" MinWidth="540" MinHeight="426" WindowStartupLocation="CenterOwner"
+ UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
+ PreviewKeyDown="OnKey" StateChanged="OnWindowState" Closing="OnClosing">
+ <Window.Resources>
+  <Style TargetType="PasswordBox">
+   <Setter Property="Height" Value="39"/>
+   <Setter Property="Padding" Value="11,0"/>
+   <Setter Property="Background" Value="#252543"/>
+   <Setter Property="BorderBrush" Value="#5B5B7A"/>
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="CaretBrush" Value="#87EDDA"/>
+   <Setter Property="SelectionBrush" Value="#7E5BCE"/>
+   <Setter Property="VerticalContentAlignment" Value="Center"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="PasswordBox">
+      <Border Name="Field" CornerRadius="7" BorderThickness="1" Background="{TemplateBinding Background}"
+              BorderBrush="{TemplateBinding BorderBrush}" Padding="{TemplateBinding Padding}">
+       <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"
+                     HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Field" Property="BorderBrush" Value="#87EDDA"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Field" Property="Opacity" Value=".52"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="Caption" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="#C4C4DE"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="LineHeight" Value="18"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+ </Window.Resources>
+ <Grid Margin="28,22,28,20">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition/>
+   <RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <StackPanel>
+   <DockPanel>
+    <Border DockPanel.Dock="Right" Padding="11,5" Background="#30304F" CornerRadius="14">
+     <StackPanel Orientation="Horizontal">
+      <Ellipse Name="Led" Width="8" Height="8" Fill="#BDBCD8" Margin="0,0,8,0"/>
+      <TextBlock Name="Status" Text="Offline" FontWeight="SemiBold" FontSize="13"
+                 AutomationProperties.LiveSetting="Polite"/>
+     </StackPanel>
+    </Border>
+    <TextBlock Name="Route" Foreground="#87EDDA" FontSize="12" FontWeight="SemiBold"/>
+   </DockPanel>
+   <DockPanel Margin="0,9,0,5">
+    <TextBlock Name="Elapsed" DockPanel.Dock="Right" Foreground="#E0DFFD" Text="00:00:00"
+               FontFamily="Consolas" FontSize="24" AutomationProperties.Name="Elapsed time"/>
+    <TextBlock Text="Live stream" FontSize="26" FontWeight="SemiBold" Foreground="White"/>
+   </DockPanel>
+   <TextBlock Name="SourceText" TextTrimming="CharacterEllipsis" Foreground="#CBCBE1" FontSize="13"/>
+   <TextBlock Name="TargetText" Foreground="#87EDDA" FontSize="13" TextTrimming="CharacterEllipsis"
+              Margin="0,3,0,0" Visibility="Collapsed"/>
+   <Border Background="#363653" Height="1" Margin="0,16,0,0"/>
+  </StackPanel>
+  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel Margin="0,15,4,10">
+    <StackPanel Name="Setup">
+     <TextBlock Text="Stream URL" FontWeight="SemiBold" Margin="0,0,0,7"/>
+     <PasswordBox Name="Address" PasswordChanged="AddressChanged" AutomationProperties.Name="Full stream URL"/>
+     <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,13"
+       Text="For RTMPS or RTMP, include the stream key in the full URL. For SRT, use srt://host:port."/>
+     <DockPanel Margin="0,0,0,7">
+      <TextBlock Text="SRT passphrase" FontWeight="SemiBold"/>
+      <TextBlock Text="Optional" Foreground="#C4C4DE" Margin="9,0,0,0" FontSize="13"/>
+     </DockPanel>
+     <PasswordBox Name="Passphrase" IsEnabled="False" PasswordChanged="PhraseChanged"
+                  AutomationProperties.Name="Optional SRT passphrase"/>
+     <TextBlock Name="SecurityHint" Style="{StaticResource Caption}" Margin="0,6,0,13"
+                Text="Enter an SRT URL to enable the passphrase field. RTMP is unencrypted."/>
+     <DockPanel>
+      <TextBlock Name="GainText" DockPanel.Dock="Right" Text="0 dB" Foreground="#87EDDA" FontWeight="SemiBold"/>
+      <TextBlock Text="Stream gain" FontWeight="SemiBold"/>
+     </DockPanel>
+     <Slider Name="Gain" ValueChanged="GainChanged" Minimum="0" Maximum="60" Value="0"
+             IsSnapToTickEnabled="True" TickFrequency="1" IsMoveToPointEnabled="True"
+             Margin="0,8,0,0" AutomationProperties.Name="Stream gain in decibels"/>
+    </StackPanel>
+    <Border Name="LivePanel" Visibility="Collapsed" Background="#292844" CornerRadius="10" Padding="16,14">
+     <StackPanel>
+      <TextBlock Name="LiveInfo" Foreground="#FFFFFF" FontWeight="SemiBold" FontSize="16"/>
+      <TextBlock Name="LiveTransport" Style="{StaticResource Caption}" Margin="0,6,0,0"/>
+     </StackPanel>
+    </Border>
+    <TextBlock Style="{StaticResource Caption}" Margin="0,14,0,0"
+      Text="FFmpeg must be on PATH. Other users on this computer may see the stream key or SRT passphrase in the FFmpeg command line."/>
+   </StackPanel>
+  </ScrollViewer>
+  <StackPanel Grid.Row="2">
+   <Border Background="#30304F" CornerRadius="9" Padding="12,9" Margin="0,4,0,14" MinHeight="52">
+    <TextBlock Name="Notice" TextWrapping="Wrap" LineHeight="19" FontSize="13" Foreground="#ECECFB"
+      AutomationProperties.LiveSetting="Polite" Text="Use your own test audio. Stream only to a private receiver you control."/>
+   </Border>
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Button Name="Start" Content="Start streaming" IsEnabled="False" Click="StartClick" Height="42"
+            Background="#87EDDA" Foreground="#161634" BorderBrush="Transparent" FontSize="15"/>
+    <Button Name="Stop" Content="Stop  ·  Esc" Visibility="Collapsed" Click="StopClick" Height="42"
+            Background="#FF939E" Foreground="#28172A" BorderBrush="Transparent" FontSize="15"/>
+    <Button Grid.Column="2" Content="Close" Click="Dismiss" Style="{StaticResource DialogClose}"/>
+   </Grid>
+   <TextBlock Style="{StaticResource Caption}" HorizontalAlignment="Center" Margin="0,11,0,0"
+              Text="Press Esc, minimize or close this window to stop streaming."/>
+  </StackPanel>
+ </Grid>
+</Window>
