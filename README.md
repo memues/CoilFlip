@@ -16,19 +16,21 @@ Do not record or stream anyone else, even with their permission. Keep test strea
 
 | WAV file | Duration | What you hear |
 | --- | ---: | --- |
-| [Test melody](https://github.com/memues/CoilFlip/releases/download/v1.4.1/reference.wav) | 8 s | The 16 notes played through a TV speaker. |
-| [Headphone recording](https://github.com/memues/CoilFlip/releases/download/v1.4.1/line-in.wav) | 11 s | The right earpiece of a passive pair of headphones connected to a physical Line In. The melody starts around 2.36 s. |
+| [Test melody](https://github.com/memues/CoilFlip/releases/download/v1.5.0/reference.wav) | 8 s | The 16 notes played through a TV speaker. |
+| [Headphone recording](https://github.com/memues/CoilFlip/releases/download/v1.5.0/line-in.wav) | 11 s | The right earpiece of a passive pair of headphones connected to a physical Line In. The melody starts around 2.36 s. |
 
-Start at low volume. In this close-range test, CoilFlip matched **13 of 16 notes**. You can hear background noise in the recording. The recording was processed with a 30 Hz high-pass filter and up to 60 dB of gain, with peaks capped at 80% of full scale. No reference audio was mixed in. Both WAVs are mono, 48 kHz, 16-bit PCM.
+Start at low volume. In this earlier close-range test using the blue Line In, CoilFlip matched **13 of 16 notes**. You can hear background noise in the recording. The recording was processed with a 30 Hz high-pass filter and up to 60 dB of gain, with peaks capped at 80% of full scale. No reference audio was mixed in. Both WAVs are mono, 48 kHz, 16-bit PCM.
 
 [Browse both WAV files on GitHub](https://github.com/memues/CoilFlip/tree/main/samples)
 
 ## Try it in five steps
 
+**Using an analog output as an input?** On a compatible Realtek ALC897 PC, follow the [automatic jack setup](#automatic-analog-input-on-compatible-realtek-alc897-pcs). For a standard Line In, use the steps below.
+
 1. Download the Windows x64 ZIP under **Assets** and extract it. Open `CoilFlip.exe`. The desktop app and CLI are in English. Both include the .NET runtime and are unsigned. The ZIP also includes both WAV files in the `samples` folder. You can check the ZIP with `Get-FileHash` in PowerShell and compare it with `SHA256SUMS.txt`.
 2. To try the waveform without recording, choose **Open sample**, then **Play**. Drag across the waveform to select a segment. Double-click to select all.
 3. For a physical test, plug the speaker lead of a passive pair of dynamic headphones into **Line In**, usually light blue. Disconnect any detachable mic. Use only a compatible passive driver isolated from amplifiers. Never connect an amplifier’s speaker output. Powered speakers, Bluetooth and USB headphones do not work as passive pickups.
-4. In **Speaker**, check the selected input. CoilFlip prefers a single verified, connected green Line In. To choose another input, open **Jack check**, select the active row and click **Use Line In**. Leave **Channel** on **Auto** or **Mono**. For the **5 s test**, stay quiet for two seconds, then hum softly near the driver for three seconds.
+4. In **Speaker**, check the selected input. When no compatible analog output is connected, CoilFlip prefers a single verified, connected green Line In. To choose another input, open **Jack check**, select the active row and click **Use Line In**. Leave **Channel** on **Auto** or **Mono**. For the **5 s test**, stay quiet for two seconds, then hum softly near the driver for three seconds.
 5. Place that earpiece a few centimetres from a separate speaker. Choose the speaker under **Playback device**, start at low volume and open **Music test**. The app records for about 11 seconds, stops input, then plays the amplified capture without adding the reference tune. Closing the test window discards the take.
 
 <details>
@@ -54,9 +56,23 @@ The device must provide an electrical path from a passive speaker coil to Line I
 
 ## Which jack works?
 
-**A green plug can be detected even when the jack only supports playback.** In that case CoilFlip shows **Green jack is output only** when no line input is available. There is no recording from the room through that output.
+### Automatic analog input on compatible Realtek ALC897 PCs
 
-On launch or refresh, CoilFlip checks the driver for a single active green 3.5 mm Line In with a confirmed plug. It uses Windows device and connector data across motherboard brands. If the driver cannot [detect a plug](https://learn.microsoft.com/en-us/windows/win32/api/devicetopology/ns-devicetopology-ksjack_description), or more than one green input is available, choose the input manually. Refresh preserves an existing manual selection. If the selected input disappears, CoilFlip clears the selection. It never starts recording on launch, switches to a microphone or changes a driver setting.
+1. Open **CoilFlip → Speaker**. Plug in passive wired headphones. While the window is active and idle, CoilFlip selects the newly connected analog output. If several are already connected at launch, it prefers **Rear green** when available. You can pick another jack from the list. Leave **Channel** on **Auto**.
+2. Check the jack name and choose **Start recording** or **5 s test**. Only the selected jack switches to input when you start a recording or test. Playback through that jack stops. For playback, CoilFlip looks for a separate device such as USB or HDMI.
+3. Choose **Stop → Save WAV** to keep your recording as 48 kHz mono. Unplugging the selected jack stops capture. **The jack stays in input mode after Stop or exit.** Reconnecting the plug, restarting the computer or resetting the driver can restore playback. Use passive headphones only. Never connect a powered source to a switchable output.
+
+![CoilFlip ready with Rear green automatically selected](docs/analog-jacks.png)
+
+This experimental desktop feature checks front and rear 3.5 mm outputs, including surround jacks and shared ports currently assigned to playback. It requires a Realtek ALC897 revision `1004`, compatible Realtek controls, plug detection and a verified path to the recording converter. Ordinary microphone and Line In ports are excluded from reassignment, as are HDMI, USB and S/PDIF. **Jack check** shows the roles reported by Windows, which may still say Output.
+
+On the ASUS PRIME B650M-R, a brief test read both channels on the rear green jack without an external signal source. Other jack selections were tested in software. This feature works in local desktop recordings and tests only. It installs no driver, creates no Windows input device and leaves streaming and the CLI unchanged.
+
+### Standard Windows Line In
+
+**A green plug can be detected even when the jack only supports playback.** If the jack does not appear as a recording input under **Speaker**, use a verified Line In.
+
+On launch or refresh, CoilFlip checks the driver for a single active green 3.5 mm Line In with a confirmed plug. It uses Windows device and connector data across motherboard brands. If the driver cannot [detect a plug](https://learn.microsoft.com/en-us/windows/win32/api/devicetopology/ns-devicetopology-ksjack_description), or more than one green input is available, choose the input manually. Refresh preserves an existing manual selection. If the selected input disappears, CoilFlip clears the selection. Launch and refresh never start a recording or change jack direction. CoilFlip never substitutes a microphone.
 
 Hardware support varies. The [HP dc5750 manual, PDF page 9](https://h10032.www1.hp.com/ctg/Manual/c00765934.pdf#page=9) describes reassignment of the green output to Line In. The [ASUS PRIME B650M-R manual, PDF page 17](https://dlcdnets.asus.com/pub/ASUS/mb/SocketAM5/PRIME_B650M-R/E22817_PRIME_B650M-R_UM_WEB.pdf?model=PRIME+B650M-R#page=17) lists its rear green jack as an output in all four speaker configurations. These are examples of manufacturer documentation. The HP system was not tested with CoilFlip.
 
@@ -66,7 +82,7 @@ Open **Speaker → Jack check** to see which ports the audio driver reports. Thi
 
 | What you see | What to do |
 | --- | --- |
-| Green · Output | This jack currently sends sound out. If the manufacturer’s audio console offers **Line In** for this exact jack, select it there and refresh. Otherwise use the physical Line In, usually light blue. |
+| Green · Output | Check **Speaker** for a compatible analog input first. If the manufacturer’s audio console offers **Line In** for this exact jack, select it there and refresh. Otherwise use the physical Line In, usually light blue. |
 | Green or blue · Line In | Select the active row, click **Use Line In**, choose a channel and run the **5 s test**. Selecting a row alone does not start recording. |
 | Unknown color or plug unknown | The driver does not report this information. Check the physical label and the manufacturer’s manual. |
 | Shared input | The driver maps several jacks to one device. Jack check cannot select an individual socket. |
