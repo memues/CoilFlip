@@ -1,18 +1,18 @@
 # CoilFlip
 
-It's now possible to record from headphone or speaker without microphone. Government level hackers had this privately for long time.
+**Record a melody through a pair of wired headphones, without a separate microphone.** CoilFlip is a Windows app that records the tiny voltage a passive headphone or speaker driver generates when sound moves its diaphragm. The driver must connect to a compatible analog input.
 
-**Can a pair of wired headphones pick up a melody?** CoilFlip plays an eight-second tune, records the tiny voltage from a passive speaker coil through your PC’s Line In, then plays back what the coil picked up. Compare the two and see how many of the 16 notes match.
+[Download v1.5.0 for Windows x64](https://github.com/memues/CoilFlip/releases/tag/v1.5.0) · [Hear both WAV files](#compare-the-melody-and-the-recording) · [Check Realtek support](#realtek-compatibility) · [Try it](#try-it-in-five-steps) · [Patreon](https://www.patreon.com/gargamelus)
 
-[Download for Windows x64](https://github.com/memues/CoilFlip/releases/latest) · [Compare the audio samples](#compare-the-melody-and-the-recording) · [Reduce playback](#reduce-playback-in-a-line-in-recording) · [Patreon](https://www.patreon.com/gargamelus)
+![Waveforms from the two WAV files. The detector matched 13 of 16 notes in the earpiece recording, missing notes 1, 5 and 16.](docs/melody.svg)
+
+A TV played an eight-second tune a few centimetres from the right earpiece. Only the headphones’ speaker plug was connected to the PC’s **blue Line In**. CoilFlip detected **13 of 16 notes** in the recording. You can compare the two files below without installing anything.
 
 ## Terms of Use
 
 **You may use CoilFlip only for your own individual experiments in a test environment you control. You may test only on yourself. Do not use CoilFlip to test or monitor anyone else.**
 
 Do not record or stream anyone else, even with their permission. Keep test streams private and use only receivers you control. [Read the full Terms of Use](TERMS.md).
-
-![CoilFlip showing the synthetic test melody](docs/sample.png)
 
 ## Compare the melody and the recording
 
@@ -21,9 +21,33 @@ Do not record or stream anyone else, even with their permission. Keep test strea
 | [Test melody](https://github.com/memues/CoilFlip/releases/download/v1.5.0/reference.wav) | 8 s | The 16 notes played through a TV speaker. |
 | [Headphone recording](https://github.com/memues/CoilFlip/releases/download/v1.5.0/line-in.wav) | 11 s | The right earpiece of a passive pair of headphones connected to a physical Line In. The melody starts around 2.36 s. |
 
-Start at low volume. In this earlier close-range test using the blue Line In, CoilFlip matched **13 of 16 notes**. You can hear background noise in the recording. The recording was processed with a 30 Hz high-pass filter and up to 60 dB of gain, with peaks capped at 80% of full scale. No reference audio was mixed in. Both WAVs are mono, 48 kHz, 16-bit PCM.
+Start at low volume. Listen for the melody under the background noise. The chart aligns the reference with seconds 2.36–10.36 of the recording. Each row has its own vertical scale. A check mark means the detector found a distinct attack at the expected pitch. A dash means it did not. The recording was processed with a 30 Hz high-pass filter and up to 60 dB of gain, with peaks capped at 80% of full scale. No reference audio was mixed in. Both WAVs are mono, 48 kHz, 16-bit PCM.
 
-[Browse both WAV files on GitHub](https://github.com/memues/CoilFlip/tree/main/samples)
+[Browse both WAV files on GitHub](https://github.com/memues/CoilFlip/tree/main/samples) · [Try reducing the playback signal](#reduce-playback-in-a-line-in-recording)
+
+Using headphones as a microphone might sound like something out of a story about state-sponsored hackers. You can see the same principle in a [University of Iowa physics demonstration](https://instructional-resources.physics.uiowa.edu/3e3020-reciprocity-speaker-microphone-microphone-speaker). Sound moves the coil in a magnetic field, and the earpiece itself acts as the sensor. The result above measures one close-range melody test. It says nothing about speech intelligibility or pickup at a distance.
+
+## Realtek compatibility
+
+| Version | What to expect |
+| --- | --- |
+| [v1.5.0 · current download](https://github.com/memues/CoilFlip/releases/tag/v1.5.0) | Use a verified Windows **Line In** on compatible hardware. Switching an analog output to input is experimental and limited to compatible **Realtek ALC897 revision 1004** systems. |
+| **v1.6.0-preview.1 · in development** | The desktop app checks the actual jack and recording path on Realtek HD Audio systems. It can also select a single verified, connected Realtek Line In automatically. These changes are not in the public download. |
+
+**A Realtek model number alone cannot guarantee support.** The preview checks for a physical input path, plug detection and compatible driver controls. It leaves unsupported outputs alone. HDMI, USB, S/PDIF and built-in speakers are excluded from switching. Recording starts only when you choose a test or recording command.
+
+The earlier **rear green** test on an ASUS PRIME B650M-R with an ALC897 read both channels with no external signal connected. That verified the data path. The melody above came from the **blue Line In**. On that board the preview has been checked for detection only. Tests for additional codec layouts use simulated devices.
+
+<details>
+<summary>Preview screenshots · Jack check and automatic Line In selection</summary>
+
+These screens use example devices. In the first, Windows reports a rear green output and CoilFlip finds a compatible path in **Speaker**. The second shows a separate setup with a single connected Realtek Line In.
+
+![Preview of Jack check identifying the rear green Realtek jack under Speaker](docs/jacks-preview.png)
+
+![Preview of a blue Realtek Line In selected automatically in Speaker](docs/line-preview.png)
+
+</details>
 
 ## Try it in five steps
 
@@ -38,7 +62,9 @@ Start at low volume. In this earlier close-range test using the blue Line In, Co
 <details>
 <summary>View the speaker and test windows</summary>
 
-Example with simulated device information. The app is idle and a green Line In is selected.
+The first screen shows the built-in synthetic melody. The second shows an idle session with a green Line In selected. Device labels are examples.
+
+![CoilFlip showing the eight-second synthetic test melody](docs/sample.png)
 
 ![Speaker settings with an example green Line In](docs/line.png)
 
@@ -64,11 +90,13 @@ The device must provide an electrical path from a passive speaker coil to Line I
 2. Check the jack name and choose **Start recording** or **5 s test**. Only the selected jack switches to input when you start a recording or test. Playback through that jack stops. For playback, CoilFlip looks for a separate device such as USB or HDMI.
 3. Choose **Stop → Save WAV** to keep your recording as 48 kHz mono. Unplugging the selected jack stops capture. **The jack stays in input mode after Stop or exit.** Reconnecting the plug, restarting the computer or resetting the driver can restore playback. Use passive headphones only. Never connect a powered source to a switchable output.
 
+Example with simulated device information and an independent HDMI playback device.
+
 ![CoilFlip ready with Rear green automatically selected](docs/analog-jacks.png)
 
 This experimental desktop feature checks front and rear 3.5 mm outputs, including surround jacks and shared ports currently assigned to playback. It requires a Realtek ALC897 revision `1004`, compatible Realtek controls, plug detection and a verified path to the recording converter. Ordinary microphone and Line In ports are excluded from reassignment, as are HDMI, USB and S/PDIF. **Jack check** shows the roles reported by Windows, which may still say Output.
 
-On the ASUS PRIME B650M-R, a brief test read both channels on the rear green jack without an external signal source. Other jack selections were tested in software. This feature works in local desktop recordings and tests only. It installs no driver, creates no Windows input device and leaves streaming and the CLI unchanged.
+This feature works in local desktop recordings and tests only. It installs no driver, creates no Windows input device and leaves streaming and the CLI unchanged.
 
 ### Standard Windows Line In
 
