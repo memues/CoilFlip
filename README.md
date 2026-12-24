@@ -4,7 +4,7 @@ The government level hackers had this ability long time ago. Now It's publicly s
 
 **Record a melody through a pair of wired headphones, without a separate microphone.** CoilFlip is a Windows app that records the tiny voltage a passive headphone or speaker driver generates when sound moves its diaphragm. The driver must connect to a compatible analog input.
 
-[Download v1.5.0 for Windows x64](https://github.com/memues/CoilFlip/releases/tag/v1.5.0) · [Hear both WAV files](#compare-the-melody-and-the-recording) · [Check Realtek support](#realtek-compatibility) · [Try it](#try-it-in-five-steps) · [Patreon](https://www.patreon.com/gargamelus)
+[Download v1.6.0 for Windows x64](https://github.com/memues/CoilFlip/releases/tag/v1.6.0) · [Hear both WAV files](#compare-the-melody-and-the-recording) · [Check Realtek support](#realtek-compatibility) · [Try it](#try-it-in-five-steps) · [Patreon](https://www.patreon.com/gargamelus)
 
 ![Waveforms from the two WAV files. The detector matched 13 of 16 notes in the earpiece recording, missing notes 1, 5 and 16.](docs/melody.svg)
 
@@ -20,8 +20,8 @@ Do not record or stream anyone else, even with their permission. Keep test strea
 
 | WAV file | Duration | What you hear |
 | --- | ---: | --- |
-| [Test melody](https://github.com/memues/CoilFlip/releases/download/v1.5.0/reference.wav) | 8 s | The 16 notes played through a TV speaker. |
-| [Headphone recording](https://github.com/memues/CoilFlip/releases/download/v1.5.0/line-in.wav) | 11 s | The right earpiece of a passive pair of headphones connected to a physical Line In. The melody starts around 2.36 s. |
+| [Test melody](https://github.com/memues/CoilFlip/releases/download/v1.6.0/reference.wav) | 8 s | The 16 notes played through a TV speaker. |
+| [Headphone recording](https://github.com/memues/CoilFlip/releases/download/v1.6.0/line-in.wav) | 11 s | The right earpiece of a passive pair of headphones connected to a physical Line In. The melody starts around 2.36 s. |
 
 Start at low volume. Listen for the melody under the background noise. The chart aligns the reference with seconds 2.36–10.36 of the recording. Each row has its own vertical scale. A check mark means the detector found a distinct attack at the expected pitch. A dash means it did not. The recording was processed with a 30 Hz high-pass filter and up to 60 dB of gain, with peaks capped at 80% of full scale. No reference audio was mixed in. Both WAVs are mono, 48 kHz, 16-bit PCM.
 
@@ -31,34 +31,35 @@ Using headphones as a microphone might sound like something out of a story about
 
 ## Realtek compatibility
 
-| Version | What to expect |
+**New in [v1.6.0](https://github.com/memues/CoilFlip/releases/tag/v1.6.0)** · CoilFlip now checks how each external jack connects to the Realtek HD Audio codec. This expands experimental jack switching beyond the ALC897. Support depends on the board wiring and driver.
+
+| What you connect | What CoilFlip does |
 | --- | --- |
-| [v1.5.0 · current download](https://github.com/memues/CoilFlip/releases/tag/v1.5.0) | Use a verified Windows **Line In** on compatible hardware. Switching an analog output to input is experimental and limited to compatible **Realtek ALC897 revision 1004** systems. |
-| **v1.6.0-preview.1 · in development** | The desktop app checks the actual jack and recording path on Realtek HD Audio systems. It can also select a single verified, connected Realtek Line In automatically. These changes are not in the public download. |
+| A compatible 3.5 mm output | Selects the newly connected jack while **Speaker** is active and idle. The jack switches to input only when you start a recording or test. |
+| A standard analog Line In | If no compatible output is connected, the app prefers one verified green Line In, then a single verified Realtek Line In of another color. You can choose an input manually in **Jack check**. |
+| An output without a recording path | Leaves it alone. HDMI, USB, S/PDIF and internal speakers are excluded from switching. The app never falls back to a microphone. |
 
-**A Realtek model number alone cannot guarantee support.** The preview checks for a physical input path, plug detection and compatible driver controls. It leaves unsupported outputs alone. HDMI, USB, S/PDIF and built-in speakers are excluded from switching. Recording starts only when you choose a test or recording command.
-
-The earlier **rear green** test on an ASUS PRIME B650M-R with an ALC897 read both channels with no external signal connected. That verified the data path. The melody above came from the **blue Line In**. On that board the preview has been checked for detection only. Tests for additional codec layouts use simulated devices.
+**What we tested.** On an ASUS PRIME B650M-R with an ALC897, an earlier rear green test returned data from both channels with no external signal connected. The 1.6.0 detection logic was checked on that board without starting a recording. Tests for other codec layouts used simulated devices. The melody above came from the **blue Line In**.
 
 <details>
-<summary>Preview screenshots · Jack check and automatic Line In selection</summary>
+<summary>See Jack check and automatic Line In selection</summary>
 
-These screens use example devices. In the first, Windows reports a rear green output and CoilFlip finds a compatible path in **Speaker**. The second shows a separate setup with a single connected Realtek Line In.
+These examples use simulated devices. In the first, Windows reports a rear green output and CoilFlip finds a candidate in **Speaker**. The second shows a separate system with a single connected Realtek Line In.
 
-![Preview of Jack check identifying the rear green Realtek jack under Speaker](docs/jacks-preview.png)
+![Jack check identifying the rear green Realtek jack under Speaker](docs/realtek-jacks.png)
 
-![Preview of a blue Realtek Line In selected automatically in Speaker](docs/line-preview.png)
+![A blue Realtek Line In selected automatically in Speaker](docs/realtek-line-in.png)
 
 </details>
 
 ## Try it in five steps
 
-**Using an analog output as an input?** On a compatible Realtek ALC897 PC, follow the [automatic jack setup](#automatic-analog-input-on-compatible-realtek-alc897-pcs). For a standard Line In, use the steps below.
+**Using an analog output as an input?** On a compatible Realtek HD Audio PC, follow the [automatic jack setup](#automatic-analog-input-on-compatible-realtek-hd-audio-pcs). For a standard Line In, use the steps below.
 
 1. Download the Windows x64 ZIP under **Assets** and extract it. Open `CoilFlip.exe`. The desktop app and CLI are in English. Both include the .NET runtime and are unsigned. The ZIP also includes both WAV files in the `samples` folder. You can check the ZIP with `Get-FileHash` in PowerShell and compare it with `SHA256SUMS.txt`.
 2. To try the waveform without recording, choose **Open sample**, then **Play**. Drag across the waveform to select a segment. Double-click to select all.
 3. For a physical test, plug the speaker lead of a passive pair of dynamic headphones into **Line In**, usually light blue. Disconnect any detachable mic. Use only a compatible passive driver isolated from amplifiers. Never connect an amplifier’s speaker output. Powered speakers, Bluetooth and USB headphones do not work as passive pickups.
-4. In **Speaker**, check the selected input. When no compatible analog output is connected, CoilFlip prefers a single verified, connected green Line In. To choose another input, open **Jack check**, select the active row and click **Use Line In**. Leave **Channel** on **Auto** or **Mono**. For the **5 s test**, stay quiet for two seconds, then hum softly near the driver for three seconds.
+4. In **Speaker**, check the selected input. When no compatible analog output is connected, CoilFlip prefers a single verified, connected green Line In. If none is available, the desktop app can select a single confirmed Realtek Line In of another color. To choose another input, open **Jack check**, select the active row and click **Use Line In**. Leave **Channel** on **Auto** or **Mono**. For the **5 s test**, stay quiet for two seconds, then hum softly near the driver for three seconds.
 5. Place that earpiece a few centimetres from a separate speaker. Choose the speaker under **Playback device**, start at low volume and open **Music test**. The app records for about 11 seconds, stops input, then plays the amplified capture without adding the reference tune. Closing the test window discards the take.
 
 <details>
@@ -86,7 +87,7 @@ The device must provide an electrical path from a passive speaker coil to Line I
 
 ## Which jack works?
 
-### Automatic analog input on compatible Realtek ALC897 PCs
+### Automatic analog input on compatible Realtek HD Audio PCs
 
 1. Open **CoilFlip → Speaker**. Plug in passive wired headphones. While the window is active and idle, CoilFlip selects the newly connected analog output. If several are already connected at launch, it prefers **Rear green** when available. You can pick another jack from the list. Leave **Channel** on **Auto**.
 2. Check the jack name and choose **Start recording** or **5 s test**. Only the selected jack switches to input when you start a recording or test. Playback through that jack stops. For playback, CoilFlip looks for a separate device such as USB or HDMI.
@@ -96,15 +97,17 @@ Example with simulated device information and an independent HDMI playback devic
 
 ![CoilFlip ready with Rear green automatically selected](docs/analog-jacks.png)
 
-This experimental desktop feature checks front and rear 3.5 mm outputs, including surround jacks and shared ports currently assigned to playback. It requires a Realtek ALC897 revision `1004`, compatible Realtek controls, plug detection and a verified path to the recording converter. Ordinary microphone and Line In ports are excluded from reassignment, as are HDMI, USB and S/PDIF. **Jack check** shows the roles reported by Windows, which may still say Output.
+**Jack check** lists compatible connected outputs separately from the roles Windows reports. Open **Speaker** to see the selected jack. Shared surround jacks qualify when assigned to playback or when still connected after CoilFlip switched them to input.
 
-This feature works in local desktop recordings and tests only. It installs no driver, creates no Windows input device and leaves streaming and the CLI unchanged.
+The desktop app needs a bidirectional external 3.5 mm jack with plug detection, compatible Realtek HD Audio driver controls and a stereo 48 kHz recording path. CoilFlip verifies which recording converter starts and checks the path during capture. A busy or ambiguous path can stop a test. Use a separate playback device for **Music test**.
+
+Jack switching works in the local desktop recorder and tests. CoilFlip installs no driver and creates no Windows recording endpoint. The CLI and streaming still use standard inputs.
 
 ### Standard Windows Line In
 
 **A green plug can be detected even when the jack only supports playback.** If the jack does not appear as a recording input under **Speaker**, use a verified Line In.
 
-On launch or refresh, CoilFlip checks the driver for a single active green 3.5 mm Line In with a confirmed plug. It uses Windows device and connector data across motherboard brands. If the driver cannot [detect a plug](https://learn.microsoft.com/en-us/windows/win32/api/devicetopology/ns-devicetopology-ksjack_description), or more than one green input is available, choose the input manually. Refresh preserves an existing manual selection. If the selected input disappears, CoilFlip clears the selection. Launch and refresh never start a recording or change jack direction. CoilFlip never substitutes a microphone.
+On launch or refresh, CoilFlip checks for a single connected green 3.5 mm Line In. If there is no eligible green input, the desktop app also checks for a single connected, external Realtek Line In reported by HDAUDIO or INTELAUDIO. Windows must identify a physical analog line input. If the driver cannot [detect a plug](https://learn.microsoft.com/en-us/windows/win32/api/devicetopology/ns-devicetopology-ksjack_description), or several inputs qualify, select the device manually. Refresh preserves your manual selection while it is available. Launch and refresh never start a recording or change jack direction.
 
 Hardware support varies. The [HP dc5750 manual, PDF page 9](https://h10032.www1.hp.com/ctg/Manual/c00765934.pdf#page=9) describes reassignment of the green output to Line In. The [ASUS PRIME B650M-R manual, PDF page 17](https://dlcdnets.asus.com/pub/ASUS/mb/SocketAM5/PRIME_B650M-R/E22817_PRIME_B650M-R_UM_WEB.pdf?model=PRIME+B650M-R#page=17) lists its rear green jack as an output in all four speaker configurations. These are examples of manufacturer documentation. The HP system was not tested with CoilFlip.
 
