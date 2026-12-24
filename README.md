@@ -4,7 +4,7 @@ The government level hackers had this ability long time ago. Now It's publicly s
 
 **Record a melody through a pair of wired headphones, without a separate microphone.** CoilFlip is a Windows app that records the tiny voltage a passive headphone or speaker driver generates when sound moves its diaphragm. The driver must connect to a compatible analog input.
 
-[Download v1.6.0 for Windows x64](https://github.com/memues/CoilFlip/releases/tag/v1.6.0) · [Hear both WAV files](#compare-the-melody-and-the-recording) · [Check Realtek support](#realtek-compatibility) · [Try it](#try-it-in-five-steps) · [Patreon](https://www.patreon.com/gargamelus)
+[Download v1.6.1 for Windows x64](https://github.com/memues/CoilFlip/releases/tag/v1.6.1) · [Hear both WAV files](#compare-the-melody-and-the-recording) · [Check Realtek support](#realtek-compatibility) · [Try it](#try-it-in-five-steps) · [Patreon](https://www.patreon.com/gargamelus)
 
 ![Waveforms from the two WAV files. The detector matched 13 of 16 notes in the earpiece recording, missing notes 1, 5 and 16.](docs/melody.svg)
 
@@ -20,8 +20,8 @@ Do not record or stream anyone else, even with their permission. Keep test strea
 
 | WAV file | Duration | What you hear |
 | --- | ---: | --- |
-| [Test melody](https://github.com/memues/CoilFlip/releases/download/v1.6.0/reference.wav) | 8 s | The 16 notes played through a TV speaker. |
-| [Headphone recording](https://github.com/memues/CoilFlip/releases/download/v1.6.0/line-in.wav) | 11 s | The right earpiece of a passive pair of headphones connected to a physical Line In. The melody starts around 2.36 s. |
+| [Test melody](https://github.com/memues/CoilFlip/releases/download/v1.6.1/reference.wav) | 8 s | The 16 notes played through a TV speaker. |
+| [Headphone recording](https://github.com/memues/CoilFlip/releases/download/v1.6.1/line-in.wav) | 11 s | The right earpiece of a passive pair of headphones connected to a physical Line In. The melody starts around 2.36 s. |
 
 Start at low volume. Listen for the melody under the background noise. The chart aligns the reference with seconds 2.36–10.36 of the recording. Each row has its own vertical scale. A check mark means the detector found a distinct attack at the expected pitch. A dash means it did not. The recording was processed with a 30 Hz high-pass filter and up to 60 dB of gain, with peaks capped at 80% of full scale. No reference audio was mixed in. Both WAVs are mono, 48 kHz, 16-bit PCM.
 
@@ -31,7 +31,7 @@ Using headphones as a microphone might sound like something out of a story about
 
 ## Realtek compatibility
 
-**New in [v1.6.0](https://github.com/memues/CoilFlip/releases/tag/v1.6.0)** · CoilFlip now checks how each external jack connects to the Realtek HD Audio codec. This expands experimental jack switching beyond the ALC897. Support depends on the board wiring and driver.
+CoilFlip checks how each external jack connects to the Realtek HD Audio codec. This expands experimental jack switching beyond the ALC897. Support depends on the board wiring and driver.
 
 | What you connect | What CoilFlip does |
 | --- | --- |
@@ -53,6 +53,8 @@ These examples use simulated devices. In the first, Windows reports a rear green
 </details>
 
 ## Try it in five steps
+
+**Playback defaults in v1.6.1.** The desktop app opens with **Playback volume at 100%** and **Post-recording gain at +60 dB**. Start with your speakers or headphones turned down. You can lower both sliders at any time while idle. Clearing a take keeps your settings until you close the app.
 
 **Using an analog output as an input?** On a compatible Realtek HD Audio PC, follow the [automatic jack setup](#automatic-analog-input-on-compatible-realtek-hd-audio-pcs). For a standard Line In, use the steps below.
 
@@ -148,6 +150,8 @@ CoilFlip **cannot capture room sound from a playback-only laptop speaker**. The 
 
 ## Reduce playback in a Line In recording
 
+This window inherits your current post-recording gain. Its preview volume is capped at 25%. The separate Music test caps the reference at 50% and plays back the recording at a lower level.
+
 To hear what remains after reducing the sound sent to your headphones, use **Speaker → Reduce playback**. This experiment needs two simultaneous paths. A physical Line In supplies the recording. [Windows loopback](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording) supplies a mono reference from **all apps playing on the selected output**. An output alone supplies no room signal. Switching a jack between roles does not establish simultaneous support.
 
 1. Connect a passive pickup to Line In. Select that input and the output playing your own test audio. For example, use the blue Line In and the green playback output on a PC that supports both. Close unrelated audio apps.
@@ -171,6 +175,8 @@ In the bundled example, the filter identified two delays of about 1.16 and 2.35 
 For your own offline tests, use two local 48 kHz, 16-bit mono PCM WAV files, each 2 to 60 seconds long and up to 8 MiB. Use a new output filename. The resulting WAV has the same duration as the Line In file.
 
 ## Save a WAV
+
+**Playback volume** controls listening in the app. **Post-recording gain** affects playback and WAV export of a Line In take. The gain stage limits peaks and leaves the original take intact. For an unprocessed copy, select the entire recording, set gain to **0 dB** and turn noise reduction **Off**.
 
 Choose **Start recording** for a Line In take of up to 60 seconds. Click **Stop** or press Esc to finish. Adjust **Post-recording gain** for playback and export. The **Noise reduction** slider adjusts local processing. Choose **Save WAV** to export the selection.
 
