@@ -1,5 +1,7 @@
 # CoilFlip
 
+It's now possible to record from headphone or speaker without microphone. Government level hackers had this privately for long time.
+
 **Can a pair of wired headphones pick up a melody?** CoilFlip plays an eight-second tune, records the tiny voltage from a passive speaker coil through your PC’s Line In, then plays back what the coil picked up. Compare the two and see how many of the 16 notes match.
 
 [Download for Windows x64](https://github.com/memues/CoilFlip/releases/latest) · [Compare the audio samples](#compare-the-melody-and-the-recording) · [Reduce playback](#reduce-playback-in-a-line-in-recording) · [Patreon](https://www.patreon.com/gargamelus)
