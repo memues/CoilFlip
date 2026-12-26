@@ -2,9 +2,9 @@
 
 The government level hackers had this ability long time ago. Now It's publicly shared by me. You can record from headphones and speakers thats plugged into analog input or output without needing to a microphone.
 
-**Record a melody through a pair of wired headphones, without a separate microphone.** CoilFlip is a Windows app that records the tiny voltage a passive headphone or speaker driver generates when sound moves its diaphragm. The driver must connect to a compatible analog input.
+**Record a melody through a pair of wired headphones, without a separate microphone.** CoilFlip is a Windows app that records the tiny voltage a passive headphone or speaker driver generates when sound moves its diaphragm. Even a switchable output needs a physical path back to an analog input.
 
-[Download v1.6.1 for Windows x64](https://github.com/memues/CoilFlip/releases/tag/v1.6.1) · [Hear both WAV files](#compare-the-melody-and-the-recording) · [Check Realtek support](#realtek-compatibility) · [Try it](#try-it-in-five-steps) · [Patreon](https://www.patreon.com/gargamelus)
+[Download 1.7 Preview 1 for Windows x64](https://github.com/memues/CoilFlip/releases/download/v1.7.0-preview.1/CoilFlip-v1.7.0-preview.1-win-x64.zip) · [Stable 1.6.1](https://github.com/memues/CoilFlip/releases/tag/v1.6.1) · [Hear both WAV files](#compare-the-melody-and-the-recording) · [Check Realtek support](#realtek-compatibility) · [Try it](#try-it-in-five-steps) · [Patreon](https://www.patreon.com/gargamelus)
 
 ![Waveforms from the two WAV files. The detector matched 13 of 16 notes in the earpiece recording, missing notes 1, 5 and 16.](docs/melody.svg)
 
@@ -14,9 +14,41 @@ A TV played an eight-second tune a few centimetres from the right earpiece. Only
 
 The Windows desktop app, CLI, audio library and tests on this branch are available under the [MIT License](LICENSE). [Build from source](#build-from-source) · [Code signing policy](CODE_SIGNING.md) · [Privacy](PRIVACY.md)
 
-The source version is **1.6.2**. The latest downloadable ZIP, **1.6.1**, predates this change. Its two EXEs are unsigned and its [original terms](https://github.com/memues/CoilFlip/blob/v1.6.1/TERMS.md) are included in that ZIP.
+**[1.7.0-preview.1](https://github.com/memues/CoilFlip/releases/tag/v1.7.0-preview.1)** adds analog inputs and an experimental laptop speaker check. It uses your existing Windows and Realtek audio drivers. There is no driver installer or administrator prompt. Both EXEs are unsigned and Windows SmartScreen may show a warning. [Check the ZIP checksum](https://github.com/memues/CoilFlip/releases/download/v1.7.0-preview.1/SHA256SUMS.txt) or [build from source](#build-from-source).
+
+The stable [1.6.1 release](https://github.com/memues/CoilFlip/releases/tag/v1.6.1) retains its [original terms](https://github.com/memues/CoilFlip/blob/v1.6.1/TERMS.md) and [earlier controls](https://github.com/memues/CoilFlip/blob/v1.6.1/README.md).
 
 Use your own test sounds in a controlled space. Avoid recording other people and stop if a conversation enters the recording. See the [responsible use guide](TERMS.md).
+
+## Front panels and laptops in 1.7 Preview 1
+
+Open **Speaker → Jack check**, choose a row and click **Use input**. Selection alone leaves the hardware unchanged. Check the input name on the main screen before starting the **5 s test**.
+
+| What you want to record | What to select |
+| --- | --- |
+| A case front panel, side jack or analog dock | Look for **Line In** or **Analog in** for a line or AUX source. For passive headphones on a reversible Realtek jack, choose **Output → Input**. If the row says **Plug unknown**, check the cable and select the jack manually. |
+| An external microphone or headset | Select **Mic jack** or **Headset mic** manually. The jack may supply bias voltage. Connect only a compatible microphone or headset. CoilFlip never selects a microphone automatically. |
+| Sound near a laptop speaker | Stop PC playback. Look for **Speaker pickup** or **Speaker feed** and follow the [built-in speaker test](#built-in-speaker-test). Some laptops expose neither. |
+| Sound played by apps on the laptop | Click **Select PC playback** when available, or choose the speakers under **Audio output**. Press **Start recording**. This records the PC audio mix, including other apps. It cannot pick up room sounds. |
+
+The new Windows inputs require an active recording device with a matching analog connector on an HDAUDIO, INTELAUDIO or PCI controller. A front panel cable alone cannot create a path the board or driver lacks. All new sources are local only. Streaming still requires a verified **Line In**.
+
+<details>
+<summary>See the front panel and built-in speaker controls with simulated devices</summary>
+
+![Jack check with a front jack without plug detection, a built-in speaker candidate and a connected front AUX input](docs/front-panel.png)
+
+![Manual built-in speaker selection before the recording prompt](docs/speaker-experiment.png)
+
+</details>
+
+### Built-in speaker test
+
+1. Stop playback and close other recording apps. Under **Speaker**, manually select **Built-in speaker · Realtek … · experimental** or a driver-provided **Speaker feed**, if available.
+2. Choose **5 s test**. The experimental Realtek mode asks for confirmation each time and temporarily disables speaker playback. Stay quiet for two seconds, then make a soft sound near the speaker when prompted. Keep PC playback stopped. A **Speaker feed** or **Headphone feed** may carry only [PC playback](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/topology-pins). A signal alone cannot prove pickup through the speaker.
+3. The temporary Realtek mode also allows **Start recording** for up to 60 seconds. Press **Stop** or Esc to finish. CoilFlip attempts to restore speaker playback on stop or failed startup unless the device or route changed. If restoration fails, check the output in Windows and restart the audio device. Unlimited recording, Music test, Compare channels, Reduce playback and streaming are unavailable in this mode.
+
+The desktop experiment requires one matching active integrated Realtek speaker, a fixed bidirectional analog pin without EAPD amplifier control, bridge drive (BTL) or microphone bias, an isolated recording path to an analog-to-digital converter, the Realtek Line In filter and idle playback converters. Board wiring can still block a signal. **The new paths were tested with simulated devices. No physical laptop speaker has been verified.**
 
 ## Compare the melody and the recording
 
@@ -37,9 +69,9 @@ CoilFlip checks how each external jack connects to the Realtek HD Audio codec. T
 
 | What you connect | What CoilFlip does |
 | --- | --- |
-| A compatible 3.5 mm output | Selects the newly connected jack while **Speaker** is active and idle. The jack switches to input only when you start a recording or test. |
-| A standard analog Line In | If no compatible output is connected, the app prefers one verified green Line In, then a single verified Realtek Line In of another color. You can choose an input manually in **Jack check**. |
-| An output without a recording path | Leaves it alone. HDMI, USB, S/PDIF and internal speakers are excluded from switching. The app never falls back to a microphone. |
+| A compatible external output with plug detection | Selects the newly connected jack while **Speaker** is active and idle. The jack switches to input only when you start a recording or test. |
+| A standard analog Line In | The app prefers one verified green Line In when no switchable jack is detected. The preview can also select a single confirmed external analog line input. Choose another input in **Jack check**. |
+| An output without a recording path | Leaves it alone. HDMI, USB and S/PDIF are excluded from switching. Built-in speaker testing is a separate, manual preview feature. |
 
 **What we tested.** On an ASUS PRIME B650M-R with an ALC897, an earlier rear green test returned data from both channels with no external signal connected. The 1.6.0 detection logic was checked on that board without starting a recording. Tests for other codec layouts used simulated devices. The melody above came from the **blue Line In**.
 
@@ -56,14 +88,14 @@ These examples use simulated devices. In the first, Windows reports a rear green
 
 ## Try it in five steps
 
-**Playback defaults in v1.6.1.** The desktop app opens with **Playback volume at 100%** and **Post-recording gain at +60 dB**. Start with your speakers or headphones turned down. You can lower both sliders at any time while idle. Clearing a take keeps your settings until you close the app.
+**Playback defaults.** The desktop app opens with **Playback volume at 100%** and **Post-recording gain at +60 dB**. Start with your speakers or headphones turned down. You can lower both sliders at any time while idle. Clearing a take keeps your settings until you close the app.
 
 **Using an analog output as an input?** On a compatible Realtek HD Audio PC, follow the [automatic jack setup](#automatic-analog-input-on-compatible-realtek-hd-audio-pcs). For a standard Line In, use the steps below.
 
 1. Download the Windows x64 ZIP under **Assets** and extract it. Open `CoilFlip.exe`. The desktop app and CLI are in English. Both include the .NET runtime and are unsigned. The ZIP also includes both WAV files in the `samples` folder. You can check the ZIP with `Get-FileHash` in PowerShell and compare it with `SHA256SUMS.txt`.
 2. To try the waveform without recording, choose **Open sample**, then **Play**. Drag across the waveform to select a segment. Double-click to select all.
 3. For a physical test, plug the speaker lead of a passive pair of dynamic headphones into **Line In**, usually light blue. Disconnect any detachable mic. Use only a compatible passive driver isolated from amplifiers. Never connect an amplifier’s speaker output. Powered speakers, Bluetooth and USB headphones do not work as passive pickups.
-4. In **Speaker**, check the selected input. When no compatible analog output is connected, CoilFlip prefers a single verified, connected green Line In. If none is available, the desktop app can select a single confirmed Realtek Line In of another color. To choose another input, open **Jack check**, select the active row and click **Use Line In**. Leave **Channel** on **Auto** or **Mono**. For the **5 s test**, stay quiet for two seconds, then hum softly near the driver for three seconds.
+4. In **Speaker**, check the selected input. To choose another input, open **Jack check**, select the active row and click **Use Line In** (**Use input** in the preview). Leave **Channel** on **Auto** or **Mono**. For the **5 s test**, stay quiet for two seconds, then hum softly near the driver for three seconds.
 5. Place that earpiece a few centimetres from a separate speaker. Choose the speaker under **Playback device**, start at low volume and open **Music test**. The app records for about 11 seconds, stops input, then plays the amplified capture without adding the reference tune. Closing the test window discards the take.
 
 <details>
@@ -95,7 +127,7 @@ The device must provide an electrical path from a passive speaker coil to Line I
 
 1. Open **CoilFlip → Speaker**. Plug in passive wired headphones. While the window is active and idle, CoilFlip selects the newly connected analog output. If several are already connected at launch, it prefers **Rear green** when available. You can pick another jack from the list. Leave **Channel** on **Auto**.
 2. Check the jack name and choose **Start recording** or **5 s test**. Only the selected jack switches to input when you start a recording or test. Playback through that jack stops. For playback, CoilFlip looks for a separate device such as USB or HDMI.
-3. Choose **Stop → Save WAV** to keep your recording as 48 kHz mono. Unplugging the selected jack stops capture. **The jack stays in input mode after Stop or exit.** Reconnecting the plug, restarting the computer or resetting the driver can restore playback. Use passive headphones only. Never connect a powered source to a switchable output.
+3. Choose **Stop → Save WAV** to keep your recording as 48 kHz mono. Unplugging a sensed jack stops capture. For **Plug unknown**, stop manually before unplugging. **The external jack stays in input mode after Stop or exit.** Reconnecting the plug, restarting the computer or resetting the driver can restore playback. Use passive headphones only. Never connect a powered source to a switchable output.
 
 Example with simulated device information and an independent HDMI playback device.
 
@@ -103,26 +135,26 @@ Example with simulated device information and an independent HDMI playback devic
 
 **Jack check** lists compatible connected outputs separately from the roles Windows reports. Open **Speaker** to see the selected jack. Shared surround jacks qualify when assigned to playback or when still connected after CoilFlip switched them to input.
 
-The desktop app needs a bidirectional external 3.5 mm jack with plug detection, compatible Realtek HD Audio driver controls and a stereo 48 kHz recording path. CoilFlip verifies which recording converter starts and checks the path during capture. A busy or ambiguous path can stop a test. Use a separate playback device for **Music test**.
+The desktop app needs a bidirectional external analog jack, compatible Realtek HD Audio driver controls and a stereo 48 kHz recording path. Automatic selection requires plug detection. CoilFlip verifies which recording converter starts and checks the path during capture. A busy or ambiguous path can stop a test. Use a separate playback device for **Music test**.
 
-Jack switching works in the local desktop recorder and tests. CoilFlip installs no driver and creates no Windows recording endpoint. The CLI and streaming still use standard inputs.
+Jack switching works in the local desktop recorder and tests. CoilFlip installs no driver and creates no Windows recording endpoint. The CLI uses Windows recording devices.
 
 ### Standard Windows Line In
 
 **A green plug can be detected even when the jack only supports playback.** If the jack does not appear as a recording input under **Speaker**, use a verified Line In.
 
-On launch or refresh, CoilFlip checks for a single connected green 3.5 mm Line In. If there is no eligible green input, the desktop app also checks for a single connected, external Realtek Line In reported by HDAUDIO or INTELAUDIO. Windows must identify a physical analog line input. If the driver cannot [detect a plug](https://learn.microsoft.com/en-us/windows/win32/api/devicetopology/ns-devicetopology-ksjack_description), or several inputs qualify, select the device manually. Refresh preserves your manual selection while it is available. Launch and refresh never start a recording or change jack direction.
+On launch or refresh, CoilFlip checks for a single connected green 3.5 mm Line In, then a single confirmed external line input. The v1.6.1 fallback requires Realtek. If the driver cannot [detect a plug](https://learn.microsoft.com/en-us/windows/win32/api/devicetopology/ns-devicetopology-ksjack_description), or several inputs qualify, select the device manually. Launch and refresh never start a recording or change jack direction.
 
 Hardware support varies. The [HP dc5750 manual, PDF page 9](https://h10032.www1.hp.com/ctg/Manual/c00765934.pdf#page=9) describes reassignment of the green output to Line In. The [ASUS PRIME B650M-R manual, PDF page 17](https://dlcdnets.asus.com/pub/ASUS/mb/SocketAM5/PRIME_B650M-R/E22817_PRIME_B650M-R_UM_WEB.pdf?model=PRIME+B650M-R#page=17) lists its rear green jack as an output in all four speaker configurations. These are examples of manufacturer documentation. The HP system was not tested with CoilFlip.
 
-A [moving coil](https://www.mouser.com/pdfDocs/ChoosingTheRightMicrophone-2.pdf) can generate a small voltage when sound moves its diaphragm. The earpiece itself acts as the acoustic sensor. Device names come from Windows and may appear in your system language. CoilFlip opens a verified physical Line In endpoint. It does not open the PC’s microphone or use mouse data.
+A [moving coil](https://www.mouser.com/pdfDocs/ChoosingTheRightMicrophone-2.pdf) can generate a small voltage when sound moves its diaphragm. The earpiece itself acts as the acoustic sensor. Device names come from Windows and may appear in your system language. A Line In selection never falls back to a microphone.
 
 Open **Speaker → Jack check** to see which ports the audio driver reports. This uses [Windows jack information](https://learn.microsoft.com/en-us/windows/win32/api/devicetopology/nn-devicetopology-iksjackdescription) without recording audio or changing your settings. Move the plug and press **Refresh** or **F5** to check the connection again.
 
 | What you see | What to do |
 | --- | --- |
 | Green · Output | Check **Speaker** for a compatible analog input first. If the manufacturer’s audio console offers **Line In** for this exact jack, select it there and refresh. Otherwise use the physical Line In, usually light blue. |
-| Green or blue · Line In | Select the active row, click **Use Line In**, choose a channel and run the **5 s test**. Selecting a row alone does not start recording. |
+| Green or blue · Line In | Select the active row, click **Use Line In** (**Use input** in the preview), choose a channel and run the **5 s test**. |
 | Unknown color or plug unknown | The driver does not report this information. Check the physical label and the manufacturer’s manual. |
 | Shared input | The driver maps several jacks to one device. Jack check cannot select an individual socket. |
 
@@ -146,7 +178,7 @@ Run these checks from the extracted folder. They read Windows connector details 
 ```
 
 - **Rear green** lists only external green 3.5 mm connectors reported at the rear. Code 0 means one connected Line In was identified. Code 3 means no unique input was confirmed. Output and input rows can refer to different sockets. Even a jack that can switch roles may support only one direction at a time.
-- **Built-in speakers** reports integrated, external, shared or unknown playback connections from [Windows jack descriptors](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/ksjack-description). Integrated describes the device reported by the driver, which may be a peripheral. An unknown location cannot establish that built-in speakers are absent. The command reports metadata only. Success does not establish recording support.
+- **Built-in speakers** reports integrated, external, shared or unknown playback connections from [Windows jack descriptors](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/ksjack-description). Integrated describes the device reported by the driver, which may be a peripheral. The preview lists any separate Windows speaker feed with its own input ID. These checks read only metadata. They cannot establish acoustic pickup.
 
 CoilFlip **cannot capture room sound from a playback-only laptop speaker**. The speaker would need a physical return path and a documented recording interface. For example, [TI TAS2781](https://www.ti.com/lit/ds/symlink/tas2781.pdf) measures speaker voltage and current for protection. This capability alone does not provide a Windows audio input. CoilFlip installs no kernel driver or firmware.
 
@@ -188,7 +220,9 @@ For long sessions, enable **Unlimited recording**, click **Record to WAV** and c
 
 Run `coilflip-cli.exe jacks --green` for a silent green input check. Exit code 0 means one green Line In passed the connection and format checks. Code 3 means no qualifying input was available. This check cannot verify the signal itself. The local commands `test`, `compare`, `music`, `reduce` and `record` accept `--input green` in place of a device ID. If the check fails, they stop without selecting a different input. Streaming still requires a specific ID.
 
-Run these PowerShell commands individually from the extracted directory. Use `jacks` to inspect the ports without opening an audio stream. It prints input IDs only for selectable Line In rows. Use `list` for all compatible devices and playback IDs. Recording, test, reduction and music default to `--channel auto`. To lock the channel use `--channel left`, `--channel right` or a one-based number such as `--channel 3`. Stop with Ctrl+C.
+**1.7 Preview 1.** Use `list` or `jacks` to find a Windows analog input ID. Pass it to a local command with `--input`. For external mic, headset mic, speaker feed or headphone feed, check the device name and type `YES` in an interactive terminal. The CLI cannot switch Realtek pins. Both `--input green` and streaming require verified Line In devices.
+
+Run these PowerShell commands individually from the extracted directory. Use `jacks` to inspect the ports without opening an audio stream. Use `list` for compatible devices and playback IDs. Recording, test, reduction and music default to `--channel auto`. To lock the channel use `--channel left`, `--channel right` or a one-based number such as `--channel 3`. Stop with Ctrl+C.
 
 ```powershell
 .\coilflip-cli.exe jacks

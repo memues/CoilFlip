@@ -5,10 +5,10 @@
  Width="660" SizeToContent="Height" Background="#191932" FontFamily="Segoe UI" WindowStartupLocation="CenterOwner"
  ResizeMode="NoResize" PreviewKeyDown="OnKey" Closing="OnClosing">
  <StackPanel Margin="28,22">
-  <TextBlock Name="Route" Foreground="#87EDDA" FontWeight="SemiBold" Text="MUSIC TEST     /     LINE IN"/>
+  <TextBlock Name="Route" Foreground="#87EDDA" FontWeight="SemiBold" Text="MUSIC TEST     /     INPUT"/>
   <TextBlock Name="Heading" Text="Play a melody and hear the recording" Margin="0,16,0,8" Foreground="White" FontSize="26" FontWeight="SemiBold"/>
   <TextBlock Name="Prompt" FontSize="16" MinHeight="80" TextWrapping="Wrap" Foreground="#F0F0FD" LineHeight="23"
-    Text="Place the passive driver near a separate speaker. CoilFlip plays an 8-second melody, records about 11 seconds through Line In, then plays back only the amplified recording. You may hear other sounds in the room."/>
+    Text="Place the passive driver near a separate speaker. CoilFlip plays an 8-second melody, records about 11 seconds through the selected input, then plays back only the amplified recording. You may hear other sounds in the room."/>
   <ProgressBar Name="Progress" Foreground="#77E2CC" Background="#393952" BorderThickness="0" Margin="0,14,0,18"
                Minimum="0" Maximum="1" Height="8" AutomationProperties.Name="Test progress"/>
   <Grid>

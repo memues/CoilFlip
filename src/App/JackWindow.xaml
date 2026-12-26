@@ -54,7 +54,7 @@
    <Button Name="Refresh" DockPanel.Dock="Right" Content="Refresh" ToolTip="Check the audio jacks again (F5)"
            Style="{StaticResource DialogClose}" Height="36" Width="98" Click="RefreshClick"/>
    <StackPanel>
-    <TextBlock Text="AUDIO HARDWARE     /     LINE IN" Foreground="#87EDDA" FontSize="12" FontWeight="SemiBold"/>
+    <TextBlock Text="AUDIO HARDWARE     /     INPUTS AND OUTPUTS" Foreground="#87EDDA" FontSize="12" FontWeight="SemiBold"/>
     <TextBlock Text="Jack check" Margin="0,4,0,0" FontSize="26" FontWeight="SemiBold" Foreground="White"/>
    </StackPanel>
   </DockPanel>
@@ -71,11 +71,14 @@
       <Border Height="1" Background="#4F4F6E" Margin="0,11,0,9"/>
       <TextBlock Text="Built-in speakers" FontWeight="SemiBold" Foreground="#87EDDA"/>
       <TextBlock Name="SpeakerNote" Style="{StaticResource Detail}" Margin="0,3,0,0"/>
+      <Button Name="UsePlayback" Content="Select PC playback" HorizontalAlignment="Left" Click="PlaybackClick"
+              Padding="12,0" Height="32" Margin="0,10,0,0" Visibility="Collapsed"
+              Foreground="#154E48" Background="#CFF8EF" BorderBrush="Transparent"/>
      </StackPanel>
     </Border>
     <DockPanel Margin="0,15,0,9">
      <TextBlock Name="Count" DockPanel.Dock="Right" Foreground="#C8C8E2" FontSize="13"/>
-     <TextBlock Text="Analog jacks" FontSize="16" FontWeight="SemiBold"/>
+     <TextBlock Text="Analog connections" FontSize="16" FontWeight="SemiBold"/>
     </DockPanel>
     <ListBox Name="Ports" SelectionMode="Single" SelectionChanged="PortChanged"
              Background="Transparent" BorderThickness="0" Padding="0" ItemContainerStyle="{StaticResource Port}"
@@ -109,10 +112,10 @@
      </ListBox.ItemTemplate>
     </ListBox>
     <TextBlock Name="EmptyState" Visibility="Collapsed" Background="#252542" Padding="20,22"
-               Text="No external analog jacks reported. For a pickup test, connect a passive speaker or headphones to a physical Line In and refresh."
+               Text="No analog jacks reported. Check the front panel cable or connect a device to Line In, then refresh."
                TextAlignment="Center" TextWrapping="Wrap" Foreground="#D7D7EB" LineHeight="20"/>
     <TextBlock Style="{StaticResource Detail}" Margin="0,7,0,8"
-               Text="Use only passive speakers or headphones. Never connect an amplifier’s speaker output to Line In. Avoid the pink microphone input."/>
+               Text="Use passive headphones on switchable outputs. Mic jacks may supply bias voltage. Never connect a power amplifier output to an input."/>
    </StackPanel>
   </ScrollViewer>
   <StackPanel Grid.Row="2">
@@ -121,7 +124,7 @@
               AutomationProperties.LiveSetting="Polite"/>
    <Grid>
     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
-    <Button Name="UseLineIn" Content="Use Line In" IsEnabled="False" Click="UseClick"
+    <Button Name="UseLineIn" Content="Use input" IsEnabled="False" Click="UseClick"
             Height="42" Background="#87EDDA" BorderBrush="Transparent" Foreground="#161634" FontSize="15"/>
     <Button Name="Dismiss" Grid.Column="2" Content="Close" Click="DismissClick" Style="{StaticResource DialogClose}"/>
    </Grid>

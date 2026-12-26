@@ -42,7 +42,7 @@
        <DockPanel>
         <Button Name="Refresh" DockPanel.Dock="Right" FontFamily="Segoe MDL2 Assets" FontSize="14" Content="&#xE72C;" Click="OnRefresh"
            Height="29" Width="32" Padding="0" ToolTip="Refresh devices" AutomationProperties.Name="Refresh devices"/>
-        <Button Name="JackHelp" DockPanel.Dock="Right" Content="Jack check" Click="ShowJackCheck" ToolTip="Inspect analog jacks and select a verified Line In without recording" Margin="5,0,6,0" Height="29" Padding="8,0" FontSize="12" Foreground="#185E51"/>
+        <Button Name="JackHelp" DockPanel.Dock="Right" Content="Jack check" Click="ShowJackCheck" ToolTip="Check built-in speakers and analog ports without recording" Margin="5,0,6,0" Height="29" Padding="8,0" FontSize="12" Foreground="#185E51"/>
         <TextBlock FontSize="18" FontWeight="SemiBold" Text="Audio source"/>
        </DockPanel>
        <StackPanel Name="SourceControls">

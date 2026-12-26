@@ -33,13 +33,13 @@
   </StackPanel>
   <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
    <StackPanel Margin="0,0,4,8">
-    <TextBlock Text="Play your own test audio through the selected output while recording from a physical Line In. CoilFlip looks for matching sound and tries to reduce it."
+    <TextBlock Text="Play your own test audio through the selected output while recording from an analog input. CoilFlip looks for matching sound and tries to reduce it."
                LineHeight="21" TextWrapping="Wrap"/>
     <Border Background="#292945" CornerRadius="10" Padding="15,12" Margin="0,13,0,8">
      <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="112"/><ColumnDefinition/></Grid.ColumnDefinitions>
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="10"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <TextBlock Text="Line In" FontWeight="SemiBold" Foreground="#87EDDA"/>
+      <TextBlock Text="Input" FontWeight="SemiBold" Foreground="#87EDDA"/>
       <TextBlock Name="SourceText" Grid.Column="1" TextTrimming="CharacterEllipsis"/>
       <TextBlock Text="Playback" Grid.Row="2" FontWeight="SemiBold" Foreground="#CAB7FF"/>
       <TextBlock Name="OutputText" Grid.Row="2" Grid.Column="1" TextTrimming="CharacterEllipsis"/>

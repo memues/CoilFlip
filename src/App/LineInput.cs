@@ -17,7 +17,7 @@ internal interface IDirectLine : IDisposable
     int Read(byte[] buffer);
 }
 
-/// <summary>Physical analog Line In only. Never opens the Windows default recording endpoint.</summary>
+/// <summary>Capture the selected analog endpoint. Never open the default recording endpoint.</summary>
 public sealed class LineInput : IDisposable
 {
     public const int AutoChannel = -1;
@@ -80,11 +80,14 @@ public sealed class LineInput : IDisposable
     public bool Running => current?.Worker.IsAlive == true;
     public event Action<Exception>? Failed;
 
-    private static string Normalize(string text)
+    internal static string Normalize(string text)
     {
         var chars = text.Normalize(NormalizationForm.FormKD).ToLowerInvariant().Replace('ı', 'i');
         return new string(chars.Where(char.IsLetterOrDigit).ToArray()).Normalize(NormalizationForm.FormC);
     }
+
+    internal static bool ConflictingLineLabels(string name, string desc, string model) =>
+        Excluded.Any(term => name.Contains(term) || desc.Contains(term) || model.Contains(term));
 
     // An explicit Line In name may have a color qualifier after retasking.
     private static bool IsLineName(string text)
@@ -151,7 +154,7 @@ public sealed class LineInput : IDisposable
         var name = Normalize(label);
         var desc = Normalize(description);
         var model = Normalize(adapter);
-        if (Excluded.Any(term => name.Contains(term) || desc.Contains(term) || model.Contains(term))) return false;
+        if (ConflictingLineLabels(name, desc, model)) return false;
         bool realtek = RealtekController(controller);
         if (realtek && DigitalLabels.Any(term => name.Contains(term) || desc.Contains(term) || model.Contains(term)))
             return false;
@@ -187,22 +190,48 @@ public sealed class LineInput : IDisposable
             () => JackTopology.Read(device.ID));
     }
 
-    private static bool Verified(MMDevice device, bool requireGreen = false, bool requireRealtekLine = false)
+    // This more general path always requires independent topology evidence.
+    // Do not widen the old string-ID API, default green selection or streaming.
+    internal static AnalogInput? ReadAnalog(MMDevice device, IReadOnlyList<JackInfo> ports)
+    {
+        var p = device.Properties;
+        return AnalogInput.Identify(device.DataFlow, device.State,
+            p[PropertyKeys.PKEY_AudioEndpoint_FormFactor]?.Value,
+            p[PropertyKeys.PKEY_AudioEndpoint_JackSubType]?.Value as string,
+            p[PropertyKeys.PKEY_Device_ControllerDeviceId]?.Value as string, device.FriendlyName,
+            p[PropertyKeys.PKEY_Device_DeviceDesc]?.Value as string, device.DeviceFriendlyName, ports);
+    }
+
+    internal static Endpoint AdditionalEndpoint(string id, string name, AnalogInput input) =>
+        new(id, $"{input.Role} · {input.Location} · {name}", false)
+        {
+            Analog = input,
+            ManualOnly = input.IsMicrophone || input.IsTransducer || input.Port.PresenceDetection != true
+        };
+
+    private static bool Verified(MMDevice device, Endpoint input)
     {
         try
         {
-            if (device.DataFlow != DataFlow.Capture || device.State != DeviceState.Active) return false;
-            if (!requireGreen && !requireRealtekLine) return MatchesLine(device);
+            if (device.ID != input.Id || device.DataFlow != DataFlow.Capture || device.State != DeviceState.Active)
+                return false;
+            if (input.Analog != null)
+                return !input.RequireGreen && !input.RequireRealtekLine &&
+                    ReadAnalog(device, JackTopology.Read(device.ID)) == input.Analog;
             var ports = JackTopology.Read(device.ID);
-            if (requireGreen && !JackInspector.ConfirmedGreen(ports)) return false;
-            if (requireRealtekLine && !JackInspector.ConfirmedRealtekLine(
+            if (ports is [{ PresenceDetection: true, Connected: false }]) return false;
+            if (input.RequireGreen && !JackInspector.ConfirmedGreen(ports)) return false;
+            if (input.RequireRealtekLine && !JackInspector.ConfirmedRealtekLine(
                 device.Properties[PropertyKeys.PKEY_Device_ControllerDeviceId]?.Value as string, ports)) return false;
             return MatchesLine(device, ports);
         }
         catch (Exception) { return false; } // No positive identification, no access.
     }
 
-    public static IReadOnlyList<Endpoint> Devices()
+    public static IReadOnlyList<Endpoint> Devices() => Enumerate(false);
+    internal static IReadOnlyList<Endpoint> AnalogDevices() => Enumerate(true);
+
+    private static IReadOnlyList<Endpoint> Enumerate(bool includeAnalog)
     {
         var result = new List<Endpoint>();
         try
@@ -211,39 +240,52 @@ public sealed class LineInput : IDisposable
             foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
             {
                 using (device)
-                    if (Verified(device)) result.Add(new(device.ID, device.FriendlyName, false));
+                {
+                    try
+                    {
+                        string id = device.ID;
+                        string name = device.FriendlyName;
+                        var ports = JackTopology.Read(id);
+                        if (MatchesLine(device, ports))
+                        {
+                            if (ports is [{ PresenceDetection: true, Connected: false }]) continue;
+                            string label = ports is [var port] ? $"Line In · {JackInspector.Location(port)} · {name}" : name;
+                            result.Add(new(id, label, false));
+                        }
+                        else if (includeAnalog && ReadAnalog(device, ports) is { } analog)
+                            result.Add(AdditionalEndpoint(id, name, analog));
+                    }
+                    catch (Exception) { /* A removed or unreadable endpoint does not hide other jacks. */ }
+                }
             }
             return result.OrderBy(e => e.Label).ToArray();
         }
         catch (Exception ex) { throw Error(ex); }
     }
 
-    private static MMDevice Resolve(string id, bool requireGreen, bool requireRealtekLine)
+    private static MMDevice Resolve(Endpoint input)
     {
-        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Select a physical Line In device.", nameof(id));
+        if (string.IsNullOrWhiteSpace(input.Id)) throw new ArgumentException("Select an analog input.", nameof(input));
         using var enumerator = new MMDeviceEnumerator();
         foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
         {
-            if (device.ID == id && Verified(device, requireGreen, requireRealtekLine)) return device;
+            if (Verified(device, input)) return device;
             device.Dispose();
         }
-        throw new InvalidOperationException("The selected Line In device was not found. Check the connection.");
+        throw new InvalidOperationException("The selected analog input is unavailable. Check the connection and refresh.");
     }
 
     public static string Format(string id) => Describe(id).Description;
 
-    internal static (string Description, int Channels) Describe(Endpoint input) =>
-        input.OpenDirect != null ? ("48 kHz · 2 ch · 16-bit", 2) :
-            Describe(input.Id, input.RequireGreen, input.RequireRealtekLine);
-
     public static (string Description, int Channels) Describe(string id, bool requireGreen = false) =>
-        Describe(id, requireGreen, false);
+        Describe(new Endpoint(id, "", false) { RequireGreen = requireGreen });
 
-    private static (string Description, int Channels) Describe(string id, bool requireGreen, bool requireRealtekLine)
+    internal static (string Description, int Channels) Describe(Endpoint input)
     {
+        if (input.OpenDirect != null) return ("48 kHz · 2 ch · 16-bit", 2);
         try
         {
-            using var device = Resolve(id, requireGreen, requireRealtekLine);
+            using var device = Resolve(input);
             using var client = device.AudioClient;
             var format = client.MixFormat;
             string khz = (format.SampleRate / 1000d).ToString("0.###", CultureInfo.InvariantCulture);
@@ -254,50 +296,55 @@ public sealed class LineInput : IDisposable
 
     // Control on the UI thread. The callback receives owned arrays on a worker thread.
     public void Start(string id, Action<float[]> onMono, int channel = 0) =>
-        StartStream(id, onMono, channel, null, false);
+        StartStream(new(id, "", false), onMono, channel, null);
 
     internal void Start(Endpoint input, Action<float[]> onMono, int channel) =>
-        StartStream(input.Id, onMono, channel, null, input.RequireGreen, input.OpenDirect, input.RequireRealtekLine);
+        StartStream(input, onMono, channel, null);
 
     internal void StartPair(Endpoint input, Action<float[]> left, Action<float[]> right)
     {
         ArgumentNullException.ThrowIfNull(right);
-        StartStream(input.Id, left, 0, right, input.RequireGreen, input.OpenDirect, input.RequireRealtekLine);
+        StartStream(input, left, 0, right);
     }
 
     // Both channels from the same packet and clock. Used only for a user-initiated stereo comparison.
     public void StartPair(string id, Action<float[]> left, Action<float[]> right, bool requireGreen = false)
     {
         ArgumentNullException.ThrowIfNull(right);
-        StartStream(id, left, 0, right, requireGreen);
+        StartStream(new(id, "", false) { RequireGreen = requireGreen }, left, 0, right);
     }
 
     public int Interruptions { get; private set; }
+    internal Exception? LastError { get; private set; }
 
-    private void StartStream(string id, Action<float[]> onMono, int channel, Action<float[]>? right,
-        bool requireGreen, Func<IDirectLine>? direct = null, bool requireRealtekLine = false)
+    private void StartStream(Endpoint input, Action<float[]> onMono, int channel, Action<float[]>? right)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Select a physical Line In device.", nameof(id));
+        if (string.IsNullOrWhiteSpace(input.Id)) throw new ArgumentException("Select an analog input.", nameof(input));
+        var direct = input.OpenDirect;
         ArgumentNullException.ThrowIfNull(onMono);
         if (channel is < AutoChannel or >= MaxChannels) throw new ArgumentOutOfRangeException(nameof(channel));
         if (direct != null && channel > 1) throw new ArgumentOutOfRangeException(nameof(channel));
         Stop();
         Interruptions = 0;
+        LastError = null;
         var context = SynchronizationContext.Current;
-        var session = new Session(requireGreen, requireRealtekLine);
+        var session = new Session(input);
         session.Worker = new Thread(() =>
         {
             try
             {
                 if (direct != null) session.RunDirect(direct, channel, onMono, right);
-                else session.Run(id, channel, onMono, right, () => Interruptions++);
+                else session.Run(channel, onMono, right, () => Interruptions++);
             }
             catch (Exception ex)
             {
+                // Stop joins the thread after clearing current. Surface a failure
+                // during teardown (notably speaker restoration) even in that case.
+                session.Failure = Error(ex);
                 void Report(object? _)
                 {
-                    if (ReferenceEquals(current, session)) Failed?.Invoke(Error(ex));
+                    if (ReferenceEquals(current, session)) Failed?.Invoke(session.Failure);
                 }
                 if (context == null) ThreadPool.QueueUserWorkItem(Report);
                 else context.Post(Report, null);
@@ -308,9 +355,10 @@ public sealed class LineInput : IDisposable
         session.Worker.Start();
     }
 
-    private sealed class Session(bool requireGreen, bool requireRealtekLine)
+    private sealed class Session(Endpoint input)
     {
         public Thread Worker = null!;
+        public Exception? Failure;
         public volatile bool StopRequested;
 
         public void RunDirect(Func<IDirectLine> create, int channel, Action<float[]> send, Action<float[]>? right)
@@ -343,10 +391,10 @@ public sealed class LineInput : IDisposable
             finally { Array.Clear(bytes); }
         }
 
-        public void Run(string id, int channel, Action<float[]> send, Action<float[]>? right, Action discontinuity)
+        public void Run(int channel, Action<float[]> send, Action<float[]>? right, Action discontinuity)
         {
             if (StopRequested) return;
-            using var device = Resolve(id, requireGreen, requireRealtekLine);
+            using var device = Resolve(input);
             using var client = device.AudioClient;
             var format = client.MixFormat;
             // Auto uses only the first pair, or the sole mono channel. Both
@@ -360,8 +408,8 @@ public sealed class LineInput : IDisposable
             var packets = client.AudioCaptureClient;
             var bytes = new byte[checked(client.BufferSize * format.BlockAlign)];
             if (StopRequested) return;
-            if (device.ID != id || !Verified(device, requireGreen, requireRealtekLine))
-                throw new InvalidOperationException("The Line In device has changed.");
+            if (!Verified(device, input))
+                throw new InvalidOperationException("The selected analog input has changed.");
             client.Start();
             try
             {
@@ -371,12 +419,12 @@ public sealed class LineInput : IDisposable
                 while (!StopRequested)
                 {
                     long now = clock.ElapsedMilliseconds;
-                    if (now - lastPacket > 1000) throw new TimeoutException("The Line In device stopped sending data.");
+                    if (now - lastPacket > 1000) throw new TimeoutException("The selected input stopped sending data.");
                     if (now - checkedAt >= 500)
                     {
                         // Re-read current endpoint properties in case the jack was reassigned.
-                        if (!Verified(device, requireGreen, requireRealtekLine))
-                            throw new InvalidOperationException("The Line In device is no longer available.");
+                        if (!Verified(device, input))
+                            throw new InvalidOperationException("The selected input changed or was unplugged.");
                         checkedAt = now;
                     }
                     if (packets.GetNextPacketSize() == 0) { Thread.Sleep(6); continue; }
@@ -452,6 +500,7 @@ public sealed class LineInput : IDisposable
         if (session == null) return;
         session.StopRequested = true;
         if (session.Worker != Thread.CurrentThread && session.Worker.IsAlive) session.Worker.Join();
+        LastError = session.Failure;
     }
 
     public void Dispose()
@@ -463,6 +512,6 @@ public sealed class LineInput : IDisposable
     private static Exception Error(Exception ex) => ex switch
     {
         InvalidDataException or InvalidOperationException or TimeoutException or ArgumentException => ex,
-        _ => new IOException($"The Line In device could not be opened or was disconnected (0x{ex.HResult:X8}).", ex)
+        _ => new IOException($"The analog input could not be opened or was disconnected (0x{ex.HResult:X8}).", ex)
     };
 }

@@ -4,15 +4,32 @@ using System.Runtime.InteropServices;
 
 namespace OrbitSoundCapture;
 
-internal sealed record RealtekJack(RealtekFilter Filter, uint Address, uint Group, uint Node, uint Config)
+internal sealed record RealtekJack(RealtekFilter Filter, uint Address, uint Group, uint Node, uint Config,
+    bool ManualOnly = false, bool FixedSpeaker = false)
 {
-    internal bool Available(IHdaReader h) => h.Get(Node, 0xf1c) == Config &&
-        AnalogJacks.Eligible(Node, Config, h.Parameter(Node, 12), h.Get(Node, 0xf09),
-            h.Get(Node, 0xf07), AnalogJacks.WasConverted(this));
-
-    private string Panel => (Config >> 24) switch
+    internal bool Available(IHdaReader h, bool requireInput = false)
     {
-        1 or 7 => "Rear", 2 => "Front", 3 => "Left", 4 => "Right", 5 => "Top", 6 => "Bottom", _ => "External"
+        if (h.Get(Node, 0xf1c) != Config) return false;
+        uint caps = h.Parameter(Node, 12);
+        if (FixedSpeaker)
+            return ManualOnly && AnalogJacks.SpeakerCandidate(Node, Config, caps) &&
+                h.Get(Node, 0xf07) == (requireInput ? 0x20u : 0x40u);
+        if (ManualOnly != AnalogJacks.NeedsManualSelection(Config, caps)) return false;
+        uint control = h.Get(Node, 0xf07);
+        return (!requireInput || control == 0x20) &&
+            AnalogJacks.Eligible(Node, Config, caps, ManualOnly ? 0 : h.Get(Node, 0xf09), control,
+                requireInput || AnalogJacks.WasConverted(this), ManualOnly);
+    }
+
+    private string Panel => ((Config >> 24) & 15) switch
+    {
+        1 or 7 => "Rear", 2 => "Front", 3 => "Left", 4 => "Right", 5 => "Top", 6 => "Bottom",
+        9 => "Drive bay", _ => "External"
+    };
+
+    private string Connector => ((Config >> 16) & 15) switch
+    {
+        2 => " 6.35 mm", 4 => " RCA", 7 => " analog", 8 => " DIN", 9 => " XLR", 11 => " combo", _ => ""
     };
 
     private string Color => ((Config >> 12) & 15) switch
@@ -29,8 +46,18 @@ internal sealed record RealtekJack(RealtekFilter Filter, uint Address, uint Grou
     internal Endpoint Endpoint()
     {
         string model = Filter.Codec == 0x10ec0897 ? "ALC897" : $"HDA {Filter.Codec & 0xffff:X4}";
-        return new($"coilflip:realtek/{Filter.Codec:x8}/{Filter.Subsystem:x8}/{Filter.Revision:x4}/{Address}/{Group}/{Node:x2}/{Config:x8}",
-            $"{Panel} {Color} · Realtek {model}", false) { OpenDirect = () => new AnalogCapture(this) };
+        string id = $"coilflip:realtek/{Filter.Codec:x8}/{Filter.Subsystem:x8}/{Filter.Revision:x4}/{Address}/{Group}/{Node:x2}/{Config:x8}";
+        if (FixedSpeaker)
+            return new(id + "/speaker", $"Built-in speaker · Realtek {model} · experimental", false)
+            {
+                ManualOnly = true, TemporarySpeaker = true, OpenDirect = () => new AnalogCapture(this)
+            };
+        string location = (Config & 0x20000000) == 0 ? Panel : $"Dock · {Panel}";
+        string label = $"{location} {Color}{Connector} · Realtek {model}";
+        return new(ManualOnly ? id + "/manual" : id, ManualOnly ? label + " · plug unknown" : label, false)
+        {
+            ManualOnly = this.ManualOnly, OpenDirect = () => new AnalogCapture(this)
+        };
     }
 }
 
@@ -39,43 +66,85 @@ internal static class AnalogJacks
 {
     // Remember a shared surround jack only for the current connection.
     private static readonly ConcurrentDictionary<RealtekJack, byte> converted = new();
-    internal static void MarkConverted(RealtekJack jack) => converted[jack] = 0;
+    internal static void MarkConverted(RealtekJack jack)
+    {
+        if (!jack.ManualOnly) converted[jack] = 0;
+    }
     internal static bool WasConverted(RealtekJack jack) => converted.ContainsKey(jack);
     internal static bool Plugged(uint sense) => sense != uint.MaxValue && (sense & 0x80000000) != 0;
 
+    // HDA §7.3.3.31, tables 109–114. Keep both port connectivity bits
+    // in the location check to exclude fixed, disconnected and shared pins.
     internal static bool External(uint config) =>
-        (config >> 24) <= 7 && ((config >> 16) & 15) == 1 && (config & 0x100) == 0;
+        (config >> 24) is (<= 7 or 9 or >= 0x20 and <= 0x26) &&
+        ((config >> 16) & 15) is 1 or 2 or 4 or 7 or 8 or 9 or 11;
 
-    internal static bool Eligible(uint node, uint config, uint caps, uint sense, uint control, bool converted = false)
+    // The case harness may omit the presence wire even when the codec supports it.
+    internal static bool NeedsManualSelection(uint config, uint caps) => (config & 0x100) != 0 || (caps & 4) == 0;
+
+    // Fixed internal, speaker, other analog, real association. Exclude shared
+    // ports, digital/BTL outputs, EAPD amplifier control, presence pins and bias.
+    // This proves a codec capability only. Board wiring can still block pickup.
+    internal static bool SpeakerCandidate(uint node, uint config, uint caps) =>
+        node is >= 2 and <= 127 && (config >> 24) is >= 0x90 and <= 0x96 &&
+        ((config >> 16) & 255) == 0x17 && (config & 0xf0) != 0 &&
+        (caps & ~0x0bu) == 0x30;
+
+    internal static bool MatchesSpeaker(RealtekFilter filter, IReadOnlyList<SpeakerOutput> speakers)
     {
-        // External 3.5 mm jack only. No internal speakers, digital outputs, missing presence or biased microphones.
-        if (node is < 2 or > 127 || !External(config) || caps == uint.MaxValue ||
-            (caps & 0x34) != 0x34 || !Plugged(sense))
+        var matches = speakers.Where(s => s is { State: NAudio.CoreAudioApi.DeviceState.Active,
+            Connection: SpeakerConnection.Integrated } && LineInput.RealtekController(s.Controller)).ToArray();
+        if (matches is not [{ Controller: string controller }]) return false;
+        // Match the controller instance, not just the Realtek model.
+        if (controller.StartsWith("{1}.", StringComparison.Ordinal)) controller = controller[4..];
+        return controller.StartsWith(@"HDAUDIO\", StringComparison.OrdinalIgnoreCase) &&
+            filter.Path.StartsWith(@"\\?\" + controller.Replace('\\', '#') + "#", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static bool SingleSpeaker(RealtekLayout layout, RealtekJack jack, IHdaReader reader) =>
+        jack.FixedSpeaker && layout.PlaybackConverters.Length > 0 &&
+        layout.Pins.Where(pin => SpeakerCandidate(pin, reader.Get(pin, 0xf1c), reader.Parameter(pin, 12)))
+            .SequenceEqual([jack.Node]);
+
+    internal static bool Eligible(uint node, uint config, uint caps, uint sense, uint control,
+        bool converted = false, bool manualOnly = false)
+    {
+        if (node is < 2 or > 127 || !External(config) || !RealtekLayout.BidirectionalPin(caps) ||
+            NeedsManualSelection(config, caps) != manualOnly || (!manualOnly && !Plugged(sense)))
             return false;
         uint role = (config >> 20) & 15;
         bool playback = role is 0 or 1 or 2;
-        if (control is 0x40 or 0xc0) return playback || role is 8 or 10;
-        return control == 0x20 && (playback || (converted && role is 8 or 10));
+        // A shared input requires a sensed connection to track the same plug.
+        // Do not infer wiring for unsensed pins with an uninitialized association.
+        if (manualOnly && (!playback || (config & 0xf0) == 0)) return false;
+        if (control is 0x40 or 0xc0) return playback || role is 8 or 9 or 10;
+        return control == 0x20 && (playback || (converted && role is 8 or 9 or 10));
     }
 
     internal static IReadOnlyList<Endpoint> Discover() => Inspect().Devices;
 
     internal static (IReadOnlyList<Endpoint> Devices, string Status) Inspect()
     {
-        const string fallback = "No compatible Realtek output detected. Use a verified Windows Line In if available.";
+        const string fallback = "No switchable Realtek output detected. Check the available Windows analog inputs.";
         if (!Environment.Is64BitProcess) return ([], fallback);
         try
         {
             using var codec = new RealtekCodec();
             var layout = codec.Inspect();
-            var external = layout.Pins.Select(codec.Jack).Where(jack => External(jack.Config)).ToArray();
-            var jacks = external.Where(jack => jack.Available(codec))
-                .OrderBy(jack => jack.Priority).ToArray();
+            var routed = layout.Pins.Select(codec.Jack).ToArray();
+            var external = routed.Where(jack => External(jack.Config)).ToArray();
+            var candidates = external.Where(jack => jack.Available(codec)).ToList();
+            if (routed.Where(j => j.FixedSpeaker).ToArray() is [var speaker] &&
+                SingleSpeaker(layout, speaker, codec) && speaker.Available(codec) &&
+                MatchesSpeaker(speaker.Filter, JackInspector.Scan().Speakers))
+                candidates.Add(speaker);
+            var jacks = candidates
+                .OrderBy(jack => jack.ManualOnly).ThenBy(jack => jack.Priority).ToArray();
             foreach (var previous in converted.Keys)
                 if (!jacks.Contains(previous)) converted.TryRemove(previous, out _);
             var devices = jacks.Select(jack => jack.Endpoint()).ToArray();
             string status = devices.Length != 0
-                ? "Available in Speaker · " + string.Join(", ", devices.Select(d => d.Label))
+                ? "Listed in Speaker · " + string.Join(", ", devices.Select(d => d.Label))
                 : external.Any(j => ((j.Config >> 20) & 15) is 0 or 1 or 2)
                 ? "Connect passive headphones to a compatible Realtek output, then refresh."
                 : fallback;
@@ -83,7 +152,7 @@ internal static class AnalogJacks
         }
         catch (Exception)
         {
-            // Standard Windows Line In remains available without vendor controls or a supported graph.
+            // Windows inputs remain available without vendor controls or a supported graph.
             converted.Clear();
             return ([], fallback);
         }
@@ -98,7 +167,13 @@ internal sealed class RealtekCodec : IHdaControl, IDisposable
     public uint Parameter(uint node, uint id) => h.SendParameter(address, node, id);
     public uint Get(uint node, uint verb, uint payload = 0) => h.SendVerb(address, node, verb, payload);
     public void Set(uint node, uint verb, uint payload) => h.SendVerb(address, node, verb, payload);
-    internal RealtekJack Jack(uint node) => new(filter, address, group, node, Get(node, 0xf1c));
+    internal RealtekJack Jack(uint node)
+    {
+        uint config = Get(node, 0xf1c);
+        uint caps = Parameter(node, 12);
+        return new(filter, address, group, node, config, AnalogJacks.NeedsManualSelection(config, caps),
+            AnalogJacks.SpeakerCandidate(node, config, caps));
+    }
 
     internal RealtekLayout Inspect()
     {
@@ -156,6 +231,8 @@ internal sealed class AnalogCapture(RealtekJack jack) : IDirectLine
         var layout = codec.Inspect();
         if (!layout.Pins.Contains(jack.Node) || codec.Jack(jack.Node) != jack)
             throw new InvalidOperationException("The selected Realtek device changed. Refresh the inputs.");
+        if (jack.FixedSpeaker && !AnalogJacks.MatchesSpeaker(jack.Filter, JackInspector.Scan().Speakers))
+            throw new InvalidOperationException("The integrated speaker endpoint changed. Run Jack check again.");
         routing = new RealtekRouting(codec, layout, jack);
         routing.Prepare();
         stream.Prepare(jack.Filter.Path);
@@ -194,8 +271,12 @@ internal sealed class AnalogCapture(RealtekJack jack) : IDirectLine
             try { routing?.Release(); }
             finally
             {
-                stream.Dispose();
-                routing?.RestoreGain();
+                try { stream.Dispose(); }
+                finally
+                {
+                    try { routing?.RestoreGain(); }
+                    finally { routing?.RestoreSpeaker(); }
+                }
             }
         }
         finally { codec.Dispose(); }

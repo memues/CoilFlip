@@ -26,6 +26,7 @@ public partial class StreamingWindow : Window
     public StreamingWindow(Endpoint input, int channel, bool mono = false)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (input.LocalOnly) throw new ArgumentException("Streaming requires a Windows Line In.", nameof(input));
         if (channel is < 0 or >= LineInput.MaxChannels || (mono && channel != 0))
             throw new ArgumentOutOfRangeException(nameof(channel));
         InitializeComponent();

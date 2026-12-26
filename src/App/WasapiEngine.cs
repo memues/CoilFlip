@@ -13,6 +13,16 @@ public sealed record Endpoint(string Id, string Label, bool IsDefault)
 {
     internal bool RequireGreen { get; init; }
     internal bool RequireRealtekLine { get; init; }
+    internal bool ManualOnly { get; init; }
+    internal AnalogInput? Analog { get; init; }
+    internal bool TemporarySpeaker { get; init; }
+    internal bool BuiltInSpeaker => TemporarySpeaker || Analog?.IsIntegrated == true;
+    internal bool LocalOnly => OpenDirect != null || Analog != null;
+    // A driver may retain its Windows endpoint ID when a user changes a jack's
+    // role. Never let a saved Line In selection become a microphone selection.
+    internal string SelectionId => Analog is { } a
+        ? FormattableString.Invariant($"analog/{a.Role}/{a.Pin:N}/{a.Port.GeoLocation}/{a.Port.GenLocation}/{a.Port.PortConnection}/{a.Port.ConnectionType}/{a.Port.ColorRef}/{a.Port.PresenceDetection}/{a.Controller}/{Id}")
+        : Id;
     // Desktop-only capability. IDs, endpoint names and CLI arguments cannot grant it.
     internal Func<IDirectLine>? OpenDirect { get; init; }
     public override string ToString() => Label;

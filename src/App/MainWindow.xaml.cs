@@ -22,13 +22,15 @@ public partial class MainWindow : Window
     private readonly Func<Endpoint, (string Description, int Channels)> describeInput;
     private readonly Func<IReadOnlyList<Endpoint>>? listDirectInputs;
     private bool DirectSelected => LineMode && Inputs.SelectedItem is Endpoint { OpenDirect: not null };
+    private bool SpeakerTest => LineMode && Inputs.SelectedItem is Endpoint { TemporarySpeaker: true };
+    private bool LocalOnly => LineMode && Inputs.SelectedItem is Endpoint { LocalOnly: true };
     private bool HasAnalogJacks => LineMode && Inputs.Items.OfType<Endpoint>().Any(input => input.OpenDirect != null);
     private JackReport? jackReport;
     private bool lineTake, lineCheck, secondPhase;
     private ContinuousWav? continuous;
     private int lineChannels;
     private int SelectedChannel => lineChannels == 1 ? 0 : LineChannel.SelectedIndex - 1;
-    private bool UnlimitedMode => LineMode && Unlimited.IsChecked == true;
+    private bool UnlimitedMode => LineMode && !SpeakerTest && Unlimited.IsChecked == true;
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(50) };
     private VibrationReader? device;
     private Take? take;
@@ -48,7 +50,7 @@ public partial class MainWindow : Window
     private bool HasTake => take is { Count: > 0 };
     private static Brush Paint(string hex) => (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
 
-    public MainWindow() : this(JackInspector.Scan, LineInput.Devices, LineInput.Describe,
+    public MainWindow() : this(JackInspector.Scan, LineInput.AnalogDevices, LineInput.Describe,
         Environment.GetCommandLineArgs().Contains("--self-test") ? null : AnalogJacks.Discover)
     {
         if (listDirectInputs == null) return;
@@ -105,14 +107,14 @@ public partial class MainWindow : Window
 
     private void SwitchSource(object sender, RoutedEventArgs e)
     {
-        if (initialized && Idle) RefreshDevices(sourceChanged: true);
+        if (initialized && Idle && !changing) RefreshDevices(sourceChanged: true);
     }
     private void OnRefresh(object sender, RoutedEventArgs e) => RefreshDevices();
 
     internal void RefreshConnectedInputs(IReadOnlyList<Endpoint>? snapshot = null)
     {
         if (closing || changing || !Idle || !LineMode) return;
-        var connected = Inputs.Items.OfType<Endpoint>().Select(input => input.Id).ToHashSet(StringComparer.Ordinal);
+        var connected = Inputs.Items.OfType<Endpoint>().Select(input => input.SelectionId).ToHashSet(StringComparer.Ordinal);
         RefreshDevices(previouslyConnected: connected, snapshot: snapshot);
     }
 
@@ -120,19 +122,26 @@ public partial class MainWindow : Window
         IReadOnlyList<Endpoint> direct, IReadOnlySet<string>? previouslyConnected = null)
     {
         // Only a physical plug change gives a new jack priority over a manual choice.
-        if (previouslyConnected != null && direct.FirstOrDefault(d => !previouslyConnected.Contains(d.Id)) is Endpoint added)
-            return added;
-        if (prior == null) return direct.FirstOrDefault() ?? preferred;
+        var sensed = direct.Where(d => !d.ManualOnly);
+        if (previouslyConnected != null)
+        {
+            if (sensed.FirstOrDefault(d => !previouslyConnected.Contains(d.SelectionId)) is Endpoint added)
+                return added;
+            if (preferred is { ManualOnly: false } && !previouslyConnected.Contains(preferred.SelectionId))
+                return preferred;
+        }
+        if (prior == null) return sensed.FirstOrDefault() ?? (preferred?.ManualOnly == false ? preferred : null);
         if (prior.OpenDirect != null)
-            return direct.SingleOrDefault(d => d.Id == prior.Id) ??
-                (previouslyConnected == null ? null : direct.FirstOrDefault());
+            return direct.SingleOrDefault(d => d.SelectionId == prior.SelectionId && d.ManualOnly == prior.ManualOnly) ??
+                (previouslyConnected == null || prior.ManualOnly ? null : sensed.FirstOrDefault());
         if (prior.RequireGreen || prior.RequireRealtekLine)
-            return preferred?.Id == prior.Id && prior.RequireGreen == preferred.RequireGreen ? preferred : null;
-        return normal.SingleOrDefault(d => d.Id == prior.Id);
+            return preferred?.SelectionId == prior.SelectionId && prior.RequireGreen == preferred.RequireGreen &&
+                prior.RequireRealtekLine == preferred.RequireRealtekLine ? preferred : null;
+        return normal.SingleOrDefault(d => d.SelectionId == prior.SelectionId && d.Analog == prior.Analog);
     }
 
     private void RefreshDevices(bool sourceChanged = false, IReadOnlySet<string>? previouslyConnected = null,
-        IReadOnlyList<Endpoint>? snapshot = null)
+        IReadOnlyList<Endpoint>? snapshot = null, string? requestedOutput = null)
     {
         if (!Idle) return;
         changing = true;
@@ -177,19 +186,32 @@ public partial class MainWindow : Window
             catch (Exception error) { problem = error.Message; }
             try
             {
-                var preferred = jackReport?.PreferredGreen(devices) ?? jackReport?.PreferredRealtekLine(devices);
+                var preferred = jackReport?.PreferredInput(devices);
+                if (jackReport != null)
+                {
+                    var added = previouslyConnected == null ? null :
+                        jackReport.ConnectedLine(devices, id => !previouslyConnected.Contains(id));
+                    if (added != null) preferred = added;
+                    else if (previous is Endpoint prior && (prior.RequireGreen || prior.RequireRealtekLine))
+                        preferred = jackReport.ConnectedLine(devices, id => id == prior.SelectionId);
+                }
                 var selected = ChooseInput(previous as Endpoint, preferred, devices, direct, previouslyConnected);
                 foreach (var input in direct) Inputs.Items.Add(input);
                 foreach (var input in devices)
-                    Inputs.Items.Add(input.Id == selected?.Id ? selected : input);
+                    Inputs.Items.Add(input.SelectionId == selected?.SelectionId ? selected : input);
                 Inputs.SelectedItem = selected;
             }
             catch (Exception error) { problem = error.Message; }
         }
+        else if (!Physical && requestedOutput != null)
+        {
+            Inputs.SelectedItem = Inputs.Items.OfType<Endpoint>().SingleOrDefault(d => d.Id == requestedOutput);
+            if (Inputs.SelectedIndex < 0) problem = "The selected speaker output is no longer available.";
+        }
         else if (previous != null && Inputs.Items.Contains(previous)) Inputs.SelectedItem = previous;
         else if (!Physical && !LineMode && Inputs.Items.Count > 0) Inputs.SelectedIndex = 0;
         changing = false;
-        UpdateSource(newInput: (previous as Endpoint)?.Id != (Inputs.SelectedItem as Endpoint)?.Id);
+        UpdateSource(newInput: (previous as Endpoint)?.SelectionId != (Inputs.SelectedItem as Endpoint)?.SelectionId);
         if (problem != null) Note(problem, true);
     }
 
@@ -232,9 +254,17 @@ public partial class MainWindow : Window
         {
             int channels = 0;
             InputHint.Text = Inputs.Items.Count == 0 ? "Open Jack check to inspect your audio ports." :
-                "Select the Line In connected to your passive speaker or headphones.";
-            if (HasAnalogJacks)
-                InputHint.Text = "Choose the jack connected to your passive headphones.";
+                "Choose an analog input by location and type.";
+            if (Inputs.Items.OfType<Endpoint>().Any(d => d.TemporarySpeaker))
+                InputHint.Text = "Select Built-in speaker for an experimental test with playback off.";
+            else if (Inputs.Items.OfType<Endpoint>().Any(d => d.BuiltInSpeaker))
+                InputHint.Text = "Choose Speaker feed to test the laptop with PC playback stopped.";
+            else if (Inputs.Items.OfType<Endpoint>().Any(d => d.Analog != null))
+                InputHint.Text = "Select an input. Mic jacks need a compatible microphone or headset.";
+            else if (HasAnalogJacks)
+                InputHint.Text = "Select the jack you connected. Some front panels cannot detect a plug.";
+            else if (jackReport?.BuiltInPlayback != null)
+                InputHint.Text = "For laptop playback, select Audio output. Jack check shows input support.";
             else if (jackReport?.GreenOutputOnly == true)
                 InputHint.Text = "Windows lists green as playback only.\nUse Jack check to inspect the ports.";
             else if (jackReport?.Ports.Any(p => p.ColorName == "Green" && p.CanUse) == true)
@@ -245,7 +275,10 @@ public partial class MainWindow : Window
                 {
                     var format = describeInput(input);
                     channels = format.Channels;
-                    InputHint.Text = DirectSelected ?
+                    InputHint.Text = SpeakerTest ? "Temporary input · stop PC playback first. Check playback after Stop." :
+                        input.Analog is { } analog ? AnalogHint(analog) :
+                        DirectSelected ? input.ManualOnly ?
+                        "Plug unknown. Recording switches this jack to input and leaves it there." :
                         "Recording or testing switches this jack to input. It stays an input after Stop." :
                         input.RequireRealtekLine ? "Realtek Line In · selected by default\n" + format.Description :
                         input.RequireGreen ? "Green Line In · selected by default\n" + format.Description :
@@ -255,13 +288,13 @@ public partial class MainWindow : Window
                 catch (Exception ex) { InputHint.Text = ex.Message; }
             }
             ConfigureChannels(channels);
+            if (newInput && LocalOnly) LineChannel.SelectedIndex = 0;
             if (DirectSelected)
             {
-                if (newInput) LineChannel.SelectedIndex = 0;
                 if (!CanPlay(Speakers.SelectedItem as Endpoint))
                     Speakers.SelectedItem = Speakers.Items.OfType<Endpoint>().FirstOrDefault(CanPlay);
             }
-            LineChannel.ToolTip = DirectSelected ? "Auto follows one earpiece at a time. Choose Left or Right for a fixed channel." :
+            LineChannel.ToolTip = LocalOnly ? "Auto follows one side at a time. Choose Left or Right for a fixed channel." :
                 "Auto follows one side of the first pair at a time. Choose a fixed channel for streaming.";
         }
         else if (Physical)
@@ -274,7 +307,8 @@ public partial class MainWindow : Window
             InputHint.Text = "No active audio output found. Connect a device and refresh.";
             if (Inputs.SelectedItem is Endpoint endpoint)
             {
-                try { InputHint.Text = (endpoint.IsDefault ? "Default output\n" : "Selected output\n") + WasapiEngine.Format(endpoint.Id); }
+                try { InputHint.Text = (endpoint.IsDefault ? "Default output" : "Selected output") +
+                    " · PC audio only\n" + WasapiEngine.Format(endpoint.Id); }
                 catch (Exception ex) { InputHint.Text = ex.Message; }
             }
         }
@@ -287,9 +321,14 @@ public partial class MainWindow : Window
             else StatusView(Inputs.SelectedIndex < 0 || (LineMode && lineChannels <= 0) ? "Select a device" : "Ready to record");
             Wave.Display([], 10, false);
             Note(LineMode && Inputs.SelectedIndex < 0 ?
-                "Connect passive headphones to a supported jack and choose an input. Jack check shows the roles reported by Windows." :
+                "Choose an analog input or open Jack check. To record what apps play through the speakers, select Audio output." :
                 UnlimitedMode ? "Unfiltered WAV uses about 346 MB per hour. Recording continues when minimized. Press Esc to stop." :
+                SpeakerTest ? "Experimental built-in speaker pickup. Try the 5 s test with PC playback off. Board wiring may prevent a signal." :
                 DirectSelected ? "Use passive headphones only. Choose Start recording or 5 s test. A driver reset can switch this jack back to playback." :
+                LineMode && Inputs.SelectedItem is Endpoint { Analog.IsTransducer: true } ?
+                    "Stop PC playback. Use the 5 s test and make a nearby sound only when prompted. A speaker feed may be a copy of PC audio." :
+                LineMode && Inputs.SelectedItem is Endpoint { Analog.IsMicrophone: true } ?
+                    "This jack records an external microphone. Use a compatible mic or headset. Keep playback volume low." :
                 LineMode ? "For the 5 s test, stay quiet for 2 seconds, then hum near the selected speaker for 3 seconds. Audio stays in memory." : Physical ?
                 "You need an external sensor and a Pico to measure vibrations on the case or monitor stand. Keep noise reduction off for the original signal." :
                 "This records digital audio from every app using this output. Room sounds are excluded. Each recording can last up to 15 minutes.");
@@ -297,12 +336,20 @@ public partial class MainWindow : Window
         Enable();
     }
 
+    private static string AnalogHint(AnalogInput analog) => analog switch
+    {
+        { IsTransducer: true } => "Driver feed · may carry playback only. Test with PC audio stopped.",
+        { IsMicrophone: true } => "External mic input · may supply bias voltage. Use a compatible mic.",
+        { Port.PresenceDetection: true } => "Connected analog input · " + analog.Location,
+        _ => "Plug detection unavailable. Check the connection before recording."
+    };
+
     // The same Realtek adapter can still advertise an output after its jack
     // changes direction. Check controller metadata instead of the display name.
     private bool CanPlay(Endpoint? output)
     {
         if (output == null) return false;
-        if (!DirectSelected) return true;
+        if (!DirectSelected || SpeakerTest) return true;
         try
         {
             using var devices = new MMDeviceEnumerator();
@@ -327,16 +374,20 @@ public partial class MainWindow : Window
     {
         bool idle = Idle, ready = idle && HasTake;
         Record.IsEnabled = idle && Inputs.SelectedIndex >= 0 && (!LineMode || lineChannels > 0);
-        Compare.IsEnabled = LineMode && Record.IsEnabled && lineChannels >= 2;
+        bool canTest = LineMode && !SpeakerTest && Record.IsEnabled;
+        Unlimited.Visibility = LineMode && !SpeakerTest ? Visibility.Visible : Visibility.Collapsed;
+        Compare.IsEnabled = canTest && lineChannels >= 2;
         bool playback = idle && CanPlay(Speakers.SelectedItem as Endpoint);
-        Music.IsEnabled = LineMode && Record.IsEnabled && playback;
-        ReduceButton.IsEnabled = LineMode && Record.IsEnabled && playback;
+        Music.IsEnabled = canTest && playback;
+        ReduceButton.IsEnabled = canTest && playback;
         PlaybackHint.Visibility = DirectSelected && Speakers.SelectedIndex < 0 ? Visibility.Visible : Visibility.Collapsed;
-        string? playbackHint = DirectSelected && !playback && idle ? "Choose a separate playback device, such as USB or HDMI." : null;
-        Music.ToolTip = Listen.ToolTip = playbackHint;
-        ReduceButton.ToolTip = playbackHint ?? "Select a physical Line In and a playback device to reduce matching audio in a short test.";
-        BroadcastButton.IsEnabled = LineMode && Record.IsEnabled && !DirectSelected;
-        BroadcastButton.ToolTip = DirectSelected ? "This analog jack is for local recording and tests only." :
+        string? playbackHint = DirectSelected && !SpeakerTest && !playback && idle ? "Choose a separate playback device, such as USB or HDMI." : null;
+        Listen.ToolTip = playbackHint;
+        if (SpeakerTest) playbackHint = "Built-in speaker pickup requires silent playback. Use the 5 s test.";
+        Music.ToolTip = playbackHint;
+        ReduceButton.ToolTip = playbackHint ?? "Select an analog input and a playback device to reduce matching audio in a short test.";
+        BroadcastButton.IsEnabled = LineMode && Record.IsEnabled && !LocalOnly;
+        BroadcastButton.ToolTip = LocalOnly ? "This source is for local recording and tests only." :
             "Select a physical Line In first. Stream to your own SRT, RTMPS or RTMP receiver.";
         JackHelp.IsEnabled = idle && LineMode;
         PatreonButton.IsEnabled = idle;
@@ -460,7 +511,7 @@ public partial class MainWindow : Window
 
     private void StreamClick(object sender, RoutedEventArgs e)
     {
-        if (!LineMode || !Idle || DirectSelected || Inputs.SelectedItem is not Endpoint input || lineChannels == 0) return;
+        if (!LineMode || !Idle || LocalOnly || Inputs.SelectedItem is not Endpoint input || lineChannels == 0) return;
         if (SelectedChannel == LineInput.AutoChannel)
         {
             Note("Choose a fixed channel before starting a live stream. Then click Live stream again.");
@@ -473,14 +524,14 @@ public partial class MainWindow : Window
 
     private void MusicClick(object sender, RoutedEventArgs e)
     {
-        if (!LineMode || !Idle || Inputs.SelectedItem is not Endpoint input ||
+        if (!LineMode || !Idle || SpeakerTest || Inputs.SelectedItem is not Endpoint input ||
             Speakers.SelectedItem is not Endpoint output || !CanPlay(output)) return;
         new MusicCheck(input, output, SelectedChannel, (float)Volume.Value / 100, lineChannels == 1) { Owner = this }.ShowDialog();
     }
 
     private void ReduceClick(object sender, RoutedEventArgs e)
     {
-        if (!Idle || !LineMode || lineChannels < 1 || Inputs.SelectedItem is not Endpoint input ||
+        if (!Idle || !LineMode || SpeakerTest || lineChannels < 1 || Inputs.SelectedItem is not Endpoint input ||
             Speakers.SelectedItem is not Endpoint output || !CanPlay(output)) return;
         var dialog = new ReduceWindow(input, output, SelectedChannel, (float)Volume.Value / 100, lineChannels == 1)
             { Owner = this };
@@ -490,7 +541,7 @@ public partial class MainWindow : Window
 
     private void CompareClick(object sender, RoutedEventArgs e)
     {
-        if (!LineMode || !Idle || Inputs.SelectedItem is not Endpoint input) return;
+        if (!LineMode || !Idle || SpeakerTest || Inputs.SelectedItem is not Endpoint input) return;
         var check = new ChannelCheck(input) { Owner = this };
         if (check.ShowDialog() == true && check.SelectedChannel is int choice &&
             Inputs.SelectedItem is Endpoint current && input.Id == current.Id && lineChannels >= 2)
@@ -536,7 +587,7 @@ public partial class MainWindow : Window
 
     private void StartContinuous()
     {
-        if (!Idle || Inputs.SelectedItem is not Endpoint input || lineChannels < 1) return;
+        if (!Idle || SpeakerTest || Inputs.SelectedItem is not Endpoint input || lineChannels < 1) return;
         var picker = new SaveFileDialog
         {
             Title = "Unlimited recording · Choose a new WAV file",
@@ -602,7 +653,17 @@ public partial class MainWindow : Window
 
     private void BeginTake(bool test)
     {
-        if (!Idle || Inputs.SelectedIndex < 0 || (test && !LineMode) || !DiscardAllowed()) return;
+        var requested = Inputs.SelectedItem;
+        if (!Idle || requested == null || (test && !LineMode) || !DiscardAllowed()) return;
+        if (!Idle || closing || !ReferenceEquals(requested, Inputs.SelectedItem)) return;
+        if (SpeakerTest && MessageBox.Show(this,
+            $"Use the built-in speaker as a temporary input for up to {(test ? 5 : 60)} seconds?\n\n" +
+            "Stop PC playback first. This test can pick up nearby sounds. Use your own audio in a private space. " +
+            "The speaker will be unavailable for playback during capture. Press Esc to stop and restore it. " +
+            "If the driver interrupts restoration, restart the audio device.",
+            "Experimental speaker pickup", MessageBoxButton.OKCancel, MessageBoxImage.Warning,
+            MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        if (!Idle || closing || !ReferenceEquals(requested, Inputs.SelectedItem)) return;
         double strength = Strength.Value;
         Forget();
         Strength.Value = strength;
@@ -615,7 +676,7 @@ public partial class MainWindow : Window
             {
                 lineTake = true;
                 lineCheck = test;
-                filePrefix = test ? "coilflip-line-in-test" : "coilflip-line-in";
+                filePrefix = test ? "coilflip-input-test" : SpeakerTest ? "coilflip-speaker" : "coilflip-input";
                 var input = (Endpoint)Inputs.SelectedItem;
                 sourceName = input.Label + " · " + (lineChannels == 1 ? "Mono" : LineInput.ChannelName(SelectedChannel));
                 StartLine(input);
@@ -643,7 +704,8 @@ public partial class MainWindow : Window
         var levels = meter;
         int limit = (lineCheck ? 5 : 60) * Sound.Rate;
         state = State.Recording;
-        StatusView(lineCheck ? "1 / 2   Stay quiet" : DirectSelected ? "Recording analog input" : "Recording Line In", "#FF8089");
+        StatusView(lineCheck ? "1 / 2   Stay quiet" : SpeakerTest ? "Recording built-in speaker" : input.Analog is { } analog ?
+            "Recording · " + analog.Role : DirectSelected ? "Recording analog input" : "Recording Line In", "#FF8089");
         Note(lineCheck ? "Keep the speaker still for 2 seconds. Wait for the prompt to hum." :
             sourceName + " · Press Esc to stop recording.");
         Selection.Text = lineCheck ? "2 s of silence   /   3 s of humming" : "Last 10 s   /   Up to 60 s";
@@ -763,6 +825,7 @@ public partial class MainWindow : Window
         Enable();
         engine.Stop();
         line.Stop();
+        if (lineTake && line.LastError != null) reason = line.LastError.Message;
         if (lineTake && line.Interruptions > 0)
             reason ??= $"The input reported {line.Interruptions} interruption{(line.Interruptions == 1 ? "" : "s")}. Results may be unreliable.";
         var current = device;
@@ -1004,15 +1067,33 @@ public partial class MainWindow : Window
     {
         if (closing || !Idle || !LineMode) return;
         var dialog = new JackWindow { Owner = this };
-        if (dialog.ShowDialog() == true && dialog.SelectedInputId is string id)
-            SelectCheckedLineIn(id);
+        if (dialog.ShowDialog() != true) return;
+        if (dialog.SelectedInputId is string id) SelectCheckedLineIn(id);
+        else if (dialog.SelectedOutputId is string output) SelectCheckedPlayback(output);
+    }
+
+    internal void SelectCheckedPlayback(string outputId)
+    {
+        if (closing || !Idle || !LineMode) return;
+        try
+        {
+            if (scanJacks().BuiltInPlayback?.OutputId != outputId)
+            {
+                Note("The speaker output changed. Run Jack check again.", true);
+                return;
+            }
+        }
+        catch (Exception) { Note("Windows could not verify the speaker output.", true); return; }
+        changing = true;
+        try { SystemSound.IsChecked = true; }
+        finally { changing = false; }
+        RefreshDevices(sourceChanged: true, requestedOutput: outputId);
     }
 
     internal void SelectCheckedLineIn(string inputId)
     {
         if (closing || !Idle || !LineMode) return;
-        // The plug may have moved while the dialog was open. Recheck only line
-        // inputs, preserving playback settings and never substituting another ID.
+        // Recheck the physical source. Never substitute the default device.
         string? problem = null;
         changing = true;
         try
@@ -1020,31 +1101,33 @@ public partial class MainWindow : Window
             Inputs.Items.Clear();
             jackReport = scanJacks();
             var devices = listInputs();
-            if (listDirectInputs != null)
-                foreach (var input in listDirectInputs()) Inputs.Items.Add(input);
+            var direct = listDirectInputs?.Invoke() ?? [];
+            foreach (var input in direct) Inputs.Items.Add(input);
             foreach (var input in devices) Inputs.Items.Add(input);
-            var match = devices.SingleOrDefault(input => input.Id == inputId);
-            if (match != null && jackReport.Ports.Any(row => row.CanUse && row.InputId == match.Id))
+            var match = direct.Concat(devices).SingleOrDefault(input => input.SelectionId == inputId);
+            if (match != null && (match.OpenDirect != null ||
+                jackReport.Ports.Any(row => row.CanUse && row.InputId == inputId)))
                 Inputs.SelectedItem = match;
         }
         catch (Exception ex) { problem = ex.Message; }
         finally { changing = false; }
 
-        UpdateSource();
-        if (problem != null || Inputs.SelectedItem is not Endpoint selected || selected.Id != inputId || lineChannels <= 0)
+        UpdateSource(newInput: true);
+        if (problem != null || Inputs.SelectedItem is not Endpoint selected || selected.SelectionId != inputId || lineChannels <= 0)
         {
             Inputs.SelectedIndex = -1;
-            Note(problem ?? "The selected Line In is no longer available. Check the connection and run Jack check again.", true);
+            Note(problem ?? "The selected input is no longer available. Check the connection and run Jack check again.", true);
         }
     }
 
     private void Help(object sender, RoutedEventArgs e) =>
         MessageBox.Show(this,
             "Use your own test audio. Never record or stream other people.\n\n" +
-            "Speaker\nPlug passive headphones into a supported analog jack. CoilFlip selects the newly connected jack while idle. You can also choose a different input. Jack check lists the ports Windows reports. Never connect a powered source.\n\n" +
-            "Realtek analog jacks\nCoilFlip checks for a physical recording path. If your driver offers only a standard Line In, use that input. A recording or test switches the selected compatible output to input and stops playback there. It stays in input mode after Stop or closing CoilFlip. The driver may reset it. For Music test, use a separate playback device such as USB or HDMI.\n\n" +
+            "Speaker\nChoose an input in Jack check. Front and rear jacks are listed separately when the driver identifies them. Select mic jacks and ports without plug detection manually. Use a compatible microphone for mic inputs. Never connect a power amplifier output.\n\n" +
+            "Built-in speakers\nAudio output records PC playback. To check for nearby sound, stop playback and try the 5 s test on a listed speaker input. The experimental Realtek option temporarily switches the speaker to input. Stop restores playback if the route is unchanged.\n\n" +
+            "Realtek external jacks\nA recording or test switches a supported output to input and stops playback there. Use passive headphones only. It stays an input after Stop. A driver reset may restore playback.\n\n" +
             "Unlimited recording\nRecord directly to WAV files, even when minimized. Allow about 346 MB per hour. A new file starts every 6 hours. Press Esc to stop.\n\n" +
-            "Reduce playback\nUse a physical Line In and a playback device at the same time. The reference includes every app playing on that output. Only the reduced result can be saved.\n\n" +
+            "Reduce playback\nUse an analog input and playback device together. The reference includes every app playing on that output. Only the reduced result can be saved.\n\n" +
             "Audio output\nSelect a monitor or sound card output. Recording starts on request and captures all apps playing on that output. It excludes room sounds and screen images.\n\n" +
             "Vibration\nConnect an external accelerometer or amplified resistance bridge to an OVB1 board. Select only its COM port. Raw CSV saves all readings. Fan speed shows a single reading on supported AMD graphics cards.\n\n" +
             "Editing\nStop recording, drag across the waveform, then select Play or Save WAV. Try noise reduction if needed. It can weaken mechanical tones.\n\n" +

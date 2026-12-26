@@ -16,10 +16,22 @@ internal sealed record AnalogRoute(uint Adc, uint Stage, uint AdcGain, bool Sele
 // route. Neither the product name nor the order of the Windows endpoints does.
 internal sealed record RealtekLayout(IReadOnlyList<uint> Converters, IReadOnlyList<AnalogRoute> Routes, uint[] Pins)
 {
+    internal uint[] PlaybackConverters { get; init; } = [];
     private const uint Stereo = 1, InAmp = 2, OutAmp = 4, AmpOverride = 8, FormatOverride = 16;
     private const uint Connections = 0x100, Digital = 0x200, ChannelExtension = 0xe000;
     private static uint Kind(uint wc) => (wc >> 20) & 15;
     private static bool AnalogStereo(uint wc) => (wc & (Digital | Stereo | ChannelExtension)) == Stereo;
+
+    // Intel HD Audio §7.3.4.9. A front panel can be wired to the ADC
+    // without a jack switch. Check plug detection separately at selection.
+    internal static bool BidirectionalPin(uint caps)
+    {
+        const uint inputOutput = 0x30, display = 0x08000000 | 0x01000000 | 0x80;
+        // Switching to input selects Hi-Z. Any supported bias generator
+        // must explicitly allow it to be turned off.
+        return (caps & (inputOutput | display)) == inputOutput &&
+            ((caps & 0xff00) == 0 || (caps & 0x100) != 0);
+    }
 
     // Connection entries are in hardware order. An unknown or incomplete list
     // is unusable, since even one skipped entry would change the amplifier index.
@@ -57,15 +69,16 @@ internal sealed record RealtekLayout(IReadOnlyList<uint> Converters, IReadOnlyLi
             throw new InvalidOperationException("Invalid Realtek audio function group.");
         var wc = new uint[end];
         var converters = new List<uint>();
+        var playback = new List<uint>();
         var pins = new HashSet<uint>();
         for (uint n = first; n < end; n++)
         {
             uint caps = wc[n] = h.Parameter(n, 9);
             if (caps == uint.MaxValue) throw new InvalidOperationException("Could not read Realtek widgets.");
             if (Kind(caps) == 1 && (caps & Digital) == 0) converters.Add(n);
+            if (Kind(caps) == 0 && (caps & Digital) == 0) playback.Add(n);
             if (Kind(caps) != 4 || !AnalogStereo(caps)) continue;
-            uint pin = h.Parameter(n, 12);
-            if (pin != uint.MaxValue && (pin & 0x34) == 0x34) pins.Add(n);
+            if (BidirectionalPin(h.Parameter(n, 12))) pins.Add(n);
         }
         uint Amp(uint id) => h.Parameter((wc[id] & AmpOverride) != 0 ? id : group, 13);
         var routes = new List<AnalogRoute>();
@@ -94,7 +107,8 @@ internal sealed record RealtekLayout(IReadOnlyList<uint> Converters, IReadOnlyLi
             if (sources.Contains(adc) || !sources.Any(pins.Contains)) continue;
             routes.Add(new(adc, stage, gain, selector, sources));
         }
-        return new(converters, routes, routes.SelectMany(r => r.Sources).Where(pins.Contains).Distinct().Order().ToArray());
+        return new(converters, routes, routes.SelectMany(r => r.Sources).Where(pins.Contains).Distinct().Order().ToArray())
+            { PlaybackConverters = [.. playback] };
     }
 
     // The driver chooses which ADC belongs to the line filter. Accept exactly

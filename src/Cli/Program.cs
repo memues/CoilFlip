@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -18,6 +19,7 @@ public static class Program
 {
     private const string Product = "CoilFlip";
     private const string PersonalUse = "Use your own test audio. Do not record or stream anyone else.";
+    private const string DesktopRetasking = "Use the desktop app to switch supported Realtek outputs to inputs.";
     private const string Usage = """
         coilflip-cli.exe list
         coilflip-cli.exe jacks [--green]
@@ -33,14 +35,17 @@ public static class Program
         coilflip-cli.exe stream --input ID --url-env NAME [--secret-env NAME] [--channel left|right|1..64] [--seconds N] [--gain 0..60]
         coilflip-cli.exe --version | --help
 
-        Run 'list' for device IDs. Recording requires a verified physical Line In.
+        Run 'list' for Windows analog input and playback IDs. Use an exact input ID
+        for an external mic jack, auxiliary input or speaker/headphone feed.
+        Mic jacks and speaker/headphone feeds require interactive YES for each use.
+        A speaker feed may carry only PC playback. Realtek jack switching is desktop-only.
         Run 'jacks' to check analog jack colors, roles and plug detection without recording.
         'jacks --green' exits 0 for a verified green default or 3 if none is available.
         'jacks --rear-green' checks only rear green 3.5 mm rows. Exit 0 requires
         one connected Line In. Matching colors never prove simultaneous use.
-        'jacks --speakers' reports speaker output locations without recording.
+        'jacks --speakers' lists playback outputs and separate built-in speaker feeds.
         Use --input green for a single verified green Line In. It never falls back
-        to another input or changes jack settings. Streaming requires an explicit ID.
+        to another input or changes jack settings. Streaming requires a verified Line In ID.
         Channels start at 1. Left is 1 and right is 2. Use any available channel up to 64.
         'record', 'test', 'music' and 'reduce' default to auto. This uses the sole mono channel
         or selects one signal from the first pair without mixing the two channels.
@@ -50,9 +55,9 @@ public static class Program
         'test' compares 2 seconds of silence with 3 seconds of humming.
         'compare' checks channels 1 and 2 together for 10 seconds. Follow the prompts.
         For a single speaker, repeat the same sound twice. No settings are changed.
-        'music' plays a melody, stops recording and plays back the Line In capture.
+        'music' plays a melody, stops recording and plays back the captured sound.
         Tests run in memory. Press Enter, Esc, Q or Ctrl+C to stop.
-        'reduce' records Line In for 2 to 60 seconds. All apps playing on the chosen
+        'reduce' records the selected input for 2 to 60 seconds. All apps playing on the chosen
         output form an in-memory mono reference for playback echo reduction.
         Type YES in an interactive terminal to start. Only the processed WAV is saved.
         Some playback can remain. No file is saved on cancellation or failed reduction.
@@ -91,13 +96,16 @@ public static class Program
             }
             if (args is ["--version"])
             {
-                Console.WriteLine($"{Product} {typeof(Program).Assembly.GetName().Version?.ToString(3)}");
+                var assembly = typeof(Program).Assembly;
+                string? version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+                Console.WriteLine($"{Product} {version?.Split('+', 2)[0] ?? assembly.GetName().Version?.ToString(3)}");
                 return 0;
             }
             if (args is ["list"])
             {
-                Show("Physical Line In devices", LineInput.Devices());
+                Show("Analog recording inputs", LineInput.AnalogDevices());
                 Show("Audio outputs", WasapiEngine.Devices());
+                Console.WriteLine(DesktopRetasking);
                 return 0;
             }
             if (args is ["jacks", "--speakers"])
@@ -105,8 +113,14 @@ public static class Program
                 var report = JackInspector.Scan();
                 Console.WriteLine("Speaker outputs · metadata only · no audio recorded");
                 foreach (var speaker in report.Speakers)
-                    Console.WriteLine($"  {speaker.Connection} · {speaker.State} · Playback");
+                {
+                    string id = string.IsNullOrWhiteSpace(speaker.OutputId) ? "------------" : Id(speaker.OutputId);
+                    Console.WriteLine($"  {id}  {speaker.Name} · {speaker.Connection} · {speaker.State} · Playback only");
+                }
                 Console.WriteLine(report.SpeakerSummary);
+                foreach (var row in report.Ports.Where(p => p.SpeakerFeed && p.CanUse && p.InputId != null))
+                    Console.WriteLine($"  {Id(row.InputId!)}  {row.DeviceName} · {row.Location} · {row.Role} · Local input · YES required");
+                Console.WriteLine(DesktopRetasking);
                 return 0;
             }
             if (args is ["jacks"] or ["jacks", "--green" or "--rear-green"])
@@ -114,10 +128,11 @@ public static class Program
                 var report = JackInspector.Scan();
                 bool rear = args is ["jacks", "--rear-green"];
                 Console.WriteLine("Analog jack check · no audio recorded");
+                if (args.Length == 1) Console.WriteLine(report.SpeakerSummary);
                 foreach (var row in report.Ports)
                 {
                     if (rear && !row.RearGreen) continue;
-                    string id = row.CanUse && row.InputId != null ? Id(new Endpoint(row.InputId, row.DeviceName, false)) : "------------";
+                    string id = row.CanUse && row.InputId != null ? Id(row.InputId) : "------------";
                     Console.WriteLine($"  {id}  {row.ColorName} · {row.Location} · {row.Role} · {row.Status} · {row.DeviceName}");
                 }
                 if (rear)
@@ -126,11 +141,11 @@ public static class Program
                     return report.Ports.Count(p => p.RearGreen && p.ConfirmedGreen) == 1 ? 0 : 3;
                 }
                 Console.WriteLine(report.Summary);
-                if (args.Length == 1) Console.WriteLine(report.SpeakerSummary);
+                if (args.Length == 1) Console.WriteLine(DesktopRetasking);
                 var preferred = PreferredGreen(report);
                 if (preferred != null)
                     Console.WriteLine($"Preferred green Line In · {Id(preferred)} · --input green");
-                if (!report.Ports.Any(p => p.CanUse)) Console.WriteLine("No individually selectable Line In found.");
+                if (!report.Ports.Any(p => p.CanUse)) Console.WriteLine("No individually selectable analog input found.");
                 if (args.Length == 2)
                 {
                     if (preferred == null) return Error(3, "No unique, verified green Line In is connected.");
@@ -149,12 +164,14 @@ public static class Program
             var options = Parse(args);
             Console.Error.WriteLine(PersonalUse);
             using var cast = options.Command == "stream" ? CreateCast(options) : null;
-            if (cast != null) RequireTerminal();
-            if (options.Command == "reduce") RequireTerminal(reduction: true);
+            if (cast != null) RequireTerminal(Confirmation.Stream);
+            if (options.Command == "reduce") RequireTerminal(Confirmation.Reduce);
             var input = options.Input == "green"
                 ? PreferredGreen(JackInspector.Scan()) ?? throw new DeviceError(
                     "No unique, verified green Line In is available. Run 'coilflip-cli.exe jacks' to check the ports.")
-                : Find(LineInput.Devices(), options.Input, "Line In device");
+                : cast != null ? Find(LineInput.Devices(), options.Input, "Line In device")
+                : Find(LineInput.AnalogDevices(), options.Input, "analog input");
+            if (NeedsConfirmation(input)) RequireTerminal(Confirmation.Capture);
             var output = options.Output == null ? null : Find(WasapiEngine.Devices(), options.Output, "audio output");
             int channels = LineInput.Describe(input).Channels;
             if (channels is < 1 or > LineInput.MaxChannels)
@@ -184,14 +201,23 @@ public static class Program
         return code;
     }
 
-    private static string Id(Endpoint endpoint) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(endpoint.Id)).AsSpan(0, 6));
+    private static bool NeedsConfirmation(Endpoint input) =>
+        input.Analog is { IsMicrophone: true } or { IsTransducer: true };
+
+    private static string Id(Endpoint endpoint) => Id(endpoint.SelectionId);
+
+    private static string Id(string selectionId) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(selectionId)).AsSpan(0, 6));
 
     private static void Show(string title, IReadOnlyList<Endpoint> devices)
     {
         Console.WriteLine(title);
         if (devices.Count == 0) Console.WriteLine("  No compatible devices found.");
-        foreach (var d in devices) Console.WriteLine($"  {Id(d)}  {d.Label}");
+        foreach (var d in devices)
+        {
+            string note = NeedsConfirmation(d) ? " · Local only · YES required" : d.LocalOnly ? " · Local only" : "";
+            Console.WriteLine($"  {Id(d)}  {d.Label}{note}");
+        }
     }
 
     private static Endpoint? PreferredGreen(JackReport report)
@@ -312,13 +338,15 @@ public static class Program
         catch (Exception) { throw new UsageError("Invalid streaming URL or SRT passphrase."); }
     }
 
-    private static void RequireTerminal(bool reduction = false)
+    private enum Confirmation { Stream, Reduce, Capture }
+
+    private static void RequireTerminal(Confirmation purpose)
     {
         // Windows Terminal can use a pseudoconsole with no visible console HWND.
         if (Environment.UserInteractive && !Console.IsInputRedirected && !Console.IsOutputRedirected) return;
-        if (reduction)
-            throw new UsageError("Playback reduction requires an interactive terminal with no input or output redirection.");
-        throw new StreamError("Streaming requires an interactive terminal with no input or output redirection.");
+        const string reason = " requires an interactive terminal with no input or output redirection.";
+        if (purpose == Confirmation.Stream) throw new StreamError("Streaming" + reason);
+        throw new UsageError((purpose == Confirmation.Reduce ? "Playback reduction" : "This input") + reason);
     }
 
     private static bool Confirm(AudioCast cast, Options options, StopKeys keys)
@@ -331,12 +359,12 @@ public static class Program
         if (target.Scheme == "rtmp" || (target.Scheme == "srt" && options.SecretEnv == null))
             Console.WriteLine("Warning · This stream will be unencrypted.");
         Console.WriteLine("Anyone who can inspect FFmpeg's command line may see your stream key or passphrase.");
-        return ConfirmYes(keys, "To send Line In audio to this destination");
+        return ConfirmYes(keys, "To send Line In audio to this destination", Confirmation.Stream);
     }
 
-    private static bool ConfirmYes(StopKeys keys, string action, bool reduction = false)
+    private static bool ConfirmYes(StopKeys keys, string action, Confirmation purpose)
     {
-        RequireTerminal(reduction);
+        RequireTerminal(purpose);
         if (Console.KeyAvailable) return false; // Do not accept a queued answer.
         const string answer = "YES";
         Console.Write($"{action}, type {answer} and press Enter. ");
@@ -348,7 +376,7 @@ public static class Program
             if (key.Key == ConsoleKey.Enter)
             {
                 Console.WriteLine();
-                RequireTerminal(reduction);
+                RequireTerminal(purpose);
                 return typed == answer.Length && !keys.Cancelled;
             }
             if (key.Key == ConsoleKey.Backspace && typed > 0)
@@ -406,7 +434,7 @@ public static class Program
                     if (frames >= limit) break;
                     if (frames != previous) { progress.Restart(); previous = frames; }
                     if (progress.ElapsedMilliseconds > 4000)
-                        throw new TimeoutException("Line In stopped sending data.");
+                        throw new TimeoutException("The selected input stopped sending data.");
                     int next = (frames / Sound.Rate) switch { >= 7 => 3, >= 5 => 2, >= 2 => 1, _ => 0 };
                     if (step != next)
                     {
@@ -577,15 +605,15 @@ public static class Program
         string path = options.Path!;
         ValidateDestination(path);
         Console.WriteLine($"Playback reduction · {seconds} s · {options.Gain} dB · {path}");
-        Console.WriteLine("Line In can pick up room sounds. All apps playing on the selected output will");
+        Console.WriteLine("The selected input may pick up room sounds. All apps playing on the selected output will");
         Console.WriteLine("be captured at the same time as an in-memory mono reference. Play only your own test audio.");
         Console.WriteLine("Only the processed WAV will be saved. It may still contain playback. No audio will be streamed.");
-        if (!ConfirmYes(keys, "To capture both sources", reduction: true) || keys.Poll()) return CanceledReduction(keys);
+        if (!ConfirmYes(keys, "To capture both sources", Confirmation.Reduce) || keys.Poll()) return CanceledReduction(keys);
 
         using var cancellation = new CancellationTokenSource();
         int elapsed = 0, shown = 0;
         var progress = new Progress<double>(fraction => Volatile.Write(ref elapsed, (int)(fraction * seconds)));
-        Console.WriteLine("Recording Line In and playback reference. Press Enter, Esc, Q or Ctrl+C to cancel.");
+        Console.WriteLine("Recording input and playback reference. Press Enter, Esc, Q or Ctrl+C to cancel.");
         var operation = DuplexCapture.RunAsync(input, output, options.Channel, seconds, progress, cancellation.Token);
         try
         {
@@ -623,11 +651,26 @@ public static class Program
         using var keys = new StopKeys();
         var channel = options.Command == "compare" ? "Left (1) and Right (2)" :
             channels == 1 ? "Mono (1)" : ChannelLabel(options.Channel);
-        Console.WriteLine($"Line In · {Id(input)} · {input.Label} · {channel}");
+        Console.WriteLine($"Input · {Id(input)} · {input.Label} · {channel}");
         if (output != null) Console.WriteLine($"Output · {Id(output)} · {output.Label}");
         Console.WriteLine("Press Enter, Esc, Q or Ctrl+C to stop.");
-        if (options.Command == "compare") return Compare(input, keys, (int)options.Limit);
+        if (input.Analog is { IsMicrophone: true })
+            Console.WriteLine("The selected mic jack can capture nearby conversations. Use a private space.");
+        if (input.Analog is { IsTransducer: true })
+            Console.WriteLine("This feed may carry only PC playback. Test with playback stopped and a nearby sound.");
+        // Reduction has its own fresh confirmation covering both selected devices.
         if (options.Command == "reduce") return Reduce(options, input, output!, keys);
+        if (NeedsConfirmation(input))
+        {
+            string duration = options.Limit == long.MaxValue ? "until you stop" : $"{options.Limit / Sound.Rate} s";
+            Console.WriteLine($"Local {options.Command} · {duration} · {options.Path ?? "No file saved"}");
+            if (!ConfirmYes(keys, "To capture from this input", Confirmation.Capture) || keys.Poll())
+            {
+                Console.WriteLine("\nCapture canceled. No recording started.");
+                return keys.Cancelled ? keys.ExitCode : 6;
+            }
+        }
+        if (options.Command == "compare") return Compare(input, keys, (int)options.Limit);
 
         using var writer = options.Path == null ? null : new ContinuousWav(options.Path, options.Gain);
         using var player = output == null ? null : new WasapiEngine();
@@ -689,7 +732,7 @@ public static class Program
                 if (n >= options.Limit) break;
                 if (n != previous) { lastProgress = clock.ElapsedMilliseconds; previous = n; }
                 if (clock.ElapsedMilliseconds - lastProgress > 4000)
-                    throw new TimeoutException("Line In stopped sending data.");
+                    throw new TimeoutException("The selected input stopped sending data.");
                 if ((writer != null || cast != null) && n >= nextStatus)
                 {
                     Console.WriteLine(cast != null ? $"{(cast.Sending ? "STREAMING" : "CONNECTING")} · {n / Sound.Rate} s" :
@@ -699,13 +742,13 @@ public static class Program
                 else if (!prompted && player != null && n >= Sound.Rate)
                 {
                     prompted = true;
-                    Console.WriteLine("Playing the melody · Recording from Line In.");
+                    Console.WriteLine("Playing the melody · Recording from the selected input.");
                     player.Play(Sound.Example(), output!.Id, 0.35f);
                 }
                 else if (!prompted && options.Command == "test" && n >= 2 * Sound.Rate)
                 {
                     prompted = true;
-                    Console.WriteLine("Now hum for 3 seconds near the passive speaker connected to Line In.");
+                    Console.WriteLine("Now hum for 3 seconds near the selected microphone, speaker or headphones.");
                 }
                 Thread.Sleep(15);
             }
@@ -716,7 +759,7 @@ public static class Program
             player?.Stop();
         }
         if (Volatile.Read(ref failure) is Exception finalError) throw finalError;
-        if (line.Interruptions > 0) Console.Error.WriteLine($"Line In interruptions · {line.Interruptions}");
+        if (line.Interruptions > 0) Console.Error.WriteLine($"Input interruptions · {line.Interruptions}");
         if (cast != null)
         {
             if (cast.Failure != null) throw new StreamError("Lost connection to the streaming destination.");
@@ -741,7 +784,7 @@ public static class Program
         Console.WriteLine(result.Matches == 0 ? "0/16 · No clear note matches." :
             $"{result.Matches}/16 notes matched · Level change {result.RiseDb:+0.0;-0.0;0} dB" +
             (result.Matches < 12 ? " · Weak match" : $" · Melody starts at {result.DelaySeconds:F2} s"));
-        Console.WriteLine("Line In closed. Now playing the recording alone.");
+        Console.WriteLine("Input closed. Now playing the recording alone.");
         var heard = LineSignal.Boost(clip!, 60);
         Array.Clear(clip!);
         clock.Restart();

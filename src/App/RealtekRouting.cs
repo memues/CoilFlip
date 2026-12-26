@@ -13,6 +13,15 @@ internal sealed class RealtekRouting(IHdaControl h, RealtekLayout layout, Realte
     private uint tag;
     private AnalogRoute? active;
     private bool selected;
+    private bool switchedSpeaker;
+
+    private void RequireSilentPlayback()
+    {
+        if (!jack.FixedSpeaker) return;
+        Require(layout.PlaybackConverters.Length > 0 &&
+            layout.PlaybackConverters.All(dac => h.Get(dac, 0xf06) == 0),
+            "Stop PC playback before testing the built-in speaker.");
+    }
 
     private static void Require(bool ok, string error)
     {
@@ -44,6 +53,11 @@ internal sealed class RealtekRouting(IHdaControl h, RealtekLayout layout, Realte
     {
         RequireIdle();
         RequireJack();
+        if (jack.FixedSpeaker)
+        {
+            Require(AnalogJacks.SingleSpeaker(layout, jack, h), "The integrated speaker path is ambiguous.");
+            RequireSilentPlayback();
+        }
         foreach (var route in layout.Routes.Where(r => r.IndexOf(jack.Node) >= 0))
         {
             uint level = Level(route.Adc, 0);
@@ -66,7 +80,14 @@ internal sealed class RealtekRouting(IHdaControl h, RealtekLayout layout, Realte
         Require(prior.Count > 0, "Realtek recording was not prepared.");
         RequireIdle();
         RequireJack();
-        if (h.Get(jack.Node, 0xf07) != 0x20) h.Set(jack.Node, 0x707, 0x20);
+        RequireSilentPlayback();
+        uint control = h.Get(jack.Node, 0xf07);
+        Require(!jack.FixedSpeaker || control == 0x40, "The built-in speaker changed during setup.");
+        if (control != 0x20)
+        {
+            switchedSpeaker = jack.FixedSpeaker;
+            h.Set(jack.Node, 0x707, 0x20);
+        }
         CheckDirection();
         AnalogJacks.MarkConverted(jack);
     }
@@ -78,10 +99,25 @@ internal sealed class RealtekRouting(IHdaControl h, RealtekLayout layout, Realte
         return true;
     }
 
-    private void CheckDirection() =>
-        Require(AnalogJacks.Plugged(h.Get(jack.Node, 0xf09)) && h.Get(jack.Node, 0xf07) == 0x20 &&
-            h.Get(jack.Node, 0xf1c) == jack.Config,
+    private void CheckDirection()
+    {
+        RequireSilentPlayback();
+        Require(jack.Available(h, requireInput: true),
             "The selected jack was unplugged or changed direction. Check the connection.");
+    }
+
+    // Only the temporary speaker experiment owns a restore. An external jack
+    // stays in input mode. Never overwrite a driver change or another capture.
+    internal void RestoreSpeaker()
+    {
+        if (!switchedSpeaker) return;
+        if (jack.Available(h)) { switchedSpeaker = false; return; }
+        Require(jack.Available(h, requireInput: true) && layout.Converters.All(adc => h.Get(adc, 0xf06) == 0),
+            "The speaker route changed. Check playback in Windows before continuing.");
+        h.Set(jack.Node, 0x707, 0x40);
+        Require(jack.Available(h), "Could not restore built-in playback. Restart the audio device.");
+        switchedSpeaker = false;
+    }
 
     private void CheckSource(AnalogRoute route)
     {

@@ -4,12 +4,14 @@ namespace OrbitSoundCapture;
 
 internal sealed record JackRow(string DeviceName, string Location, string ColorName, string ColorHex,
     string Role, string Status, bool CanUse, string? InputId, bool ConfirmedGreen = false,
-    bool RearGreen = false, bool ConfirmedRealtekLine = false);
+    bool RearGreen = false, bool ConfirmedRealtekLine = false, bool ConfirmedLine = false,
+    bool SpeakerFeed = false);
 
 internal enum SpeakerConnection { Unknown, External, Integrated, Shared }
 
-internal sealed record SpeakerOutput(DeviceState State, SpeakerConnection Connection)
+internal sealed record SpeakerOutput(DeviceState State, SpeakerConnection Connection, string? OutputId = null, string? Name = null)
 {
+    internal string? Controller { get; init; }
     // EPxcPortConnection in the Windows SDK. An integrated port describes
     // the render endpoint only. No input is inferred from its name or location.
     internal static SpeakerOutput Inspect(DeviceState state, IReadOnlyList<JackInfo> jacks)
@@ -29,15 +31,23 @@ internal sealed record JackReport(string Summary, IReadOnlyList<JackRow> Ports, 
 {
     internal IReadOnlyList<SpeakerOutput> Speakers { get; init; } = [];
 
+    // An explicit shortcut to WASAPI playback capture, never an analog input.
+    internal SpeakerOutput? BuiltInPlayback =>
+        Speakers.Where(s => s.State == DeviceState.Active && !string.IsNullOrWhiteSpace(s.OutputId) &&
+            s.Connection is SpeakerConnection.Integrated or SpeakerConnection.Shared)
+            .Take(2).ToArray() is [var output] ? output : null;
+
     internal string SpeakerSummary
     {
         get
         {
+            if (Ports.Any(p => p.SpeakerFeed && p.CanUse))
+                return "A speaker feed is listed below. It may carry only PC audio. Test with PC playback stopped and a nearby sound.";
             var active = Speakers.Where(p => p.State == DeviceState.Active).Select(p => p.Connection).ToList();
             if (active.Contains(SpeakerConnection.Integrated))
-                return "Integrated speaker output detected. No recording path from that speaker is confirmed.";
+                return "Integrated speakers detected. Windows exposes no speaker input. Audio output captures what apps play, without room sound.";
             if (active.Contains(SpeakerConnection.Shared))
-                return "An output serves integrated speakers and a jack. This does not identify a speaker input.";
+                return "Speakers and a jack share an output. Audio output captures PC playback only. No separate speaker input was identified.";
             if (active.Contains(SpeakerConnection.Unknown))
                 return "Speaker location unknown. The driver did not identify all connectors.";
             return active.Count == 0
@@ -68,18 +78,47 @@ internal sealed record JackReport(string Summary, IReadOnlyList<JackRow> Ports, 
     {
         if (string.IsNullOrWhiteSpace(PreferredGreenId)) return null;
         var matches = devices.Where(d => d.Id == PreferredGreenId).Take(2).ToArray();
-        return matches.Length == 1 ? matches[0] with { RequireGreen = true } : null;
+        return matches is [{ LocalOnly: false } input] ? input with { RequireGreen = true } : null;
     }
 
     // Desktop fallback only. Do not resolve an ambiguous green selection by
     // choosing a different color, or silently replace a stale preferred endpoint.
     internal Endpoint? PreferredRealtekLine(IReadOnlyList<Endpoint> devices)
     {
-        if (PreferredGreenId != null || Ports.Any(p => p.CanUse && p.ColorName == "Green")) return null;
+        if (PreferredGreenId != null || Ports.Any(p => p.CanUse && p.ColorName == "Green" && p.Role == "Line In")) return null;
         var candidates = Ports.Where(p => p.CanUse && p.ConfirmedRealtekLine).Take(2).ToArray();
         if (candidates is not [{ InputId: string id }] || string.IsNullOrWhiteSpace(id)) return null;
         var matches = devices.Where(d => d.Id == id).Take(2).ToArray();
-        return matches is [{ OpenDirect: null } input] ? input with { RequireRealtekLine = true } : null;
+        return matches is [{ LocalOnly: false } input] ? input with { RequireRealtekLine = true } : null;
+    }
+
+    // A single newly plugged line can be identified even with a rear input
+    // already connected. Keep sensor and controller checks on the chosen row.
+    internal Endpoint? ConnectedLine(IReadOnlyList<Endpoint> devices, Func<string, bool> match)
+    {
+        var rows = Ports.Where(p => p.CanUse && p.ConfirmedLine && p.InputId is string id && match(id)).Take(2).ToArray();
+        if (rows is not [var row]) return null;
+        var found = devices.Where(d => !d.ManualOnly && d.SelectionId == row.InputId).Take(2).ToArray();
+        if (found is not [var input]) return null;
+        if (row.ConfirmedGreen || row.ConfirmedRealtekLine)
+            return input.LocalOnly ? null : input with
+            {
+                RequireGreen = row.ConfirmedGreen,
+                RequireRealtekLine = !row.ConfirmedGreen && row.ConfirmedRealtekLine
+            };
+        return input;
+    }
+
+    internal Endpoint? PreferredInput(IReadOnlyList<Endpoint> devices)
+    {
+        var green = PreferredGreen(devices);
+        if (green != null || PreferredGreenId != null || Ports.Any(p => p.CanUse && p.ColorName == "Green" && p.Role == "Line In"))
+            return green;
+        var available = Ports.Where(p => p.CanUse && p.ConfirmedLine).Take(2).ToArray();
+        if (available is not [{ InputId: string id }]) return null;
+        if (available[0].ConfirmedRealtekLine) return PreferredRealtekLine(devices);
+        var matches = devices.Where(d => !d.ManualOnly && d.SelectionId == id).Take(2).ToArray();
+        return matches is [var input] ? input : null;
     }
 
     internal bool GreenOutputOnly => Ports.Any(p => p.ColorName == "Green" && p.Role == "Output")
@@ -117,13 +156,15 @@ internal static class JackInspector
         LineInput.RealtekController(controller) &&
         ports is [{ ConnectionType: 1, PortConnection: 0, PresenceDetection: true, Connected: true }];
 
-    private static string Location(JackInfo port)
+    internal static string Location(JackInfo port)
     {
         string location = port.GeoLocation switch
         {
             1 or 7 => "Rear", 2 => "Front", 3 => "Left", 4 => "Right", 5 => "Top", 6 => "Bottom",
+            8 => "Riser", 9 => "Inside lid", 10 => "Drive bay", 12 => "Outside lid",
             _ => "Location unknown"
         };
+        if (port.GenLocation == 2) location = $"Dock · {location}";
         string type = port.ConnectionType switch
         {
             1 => "3.5 mm", 2 => "6.35 mm", 4 => "RCA", 8 => "DIN", 9 => "XLR", 11 => "Combo", _ => "Analog"
@@ -163,15 +204,28 @@ internal static class JackInspector
                 color == "Unknown color" ? "#878798" : $"#{port.ColorRef:X6}", line ? "Line In" : "Output",
                 status, usable, usable ? verifiedLineId : null, usable && ConfirmedGreen(ports),
                 color == "Green" && port is { ConnectionType: 1, PortConnection: 0, GeoLocation: 1 or 7 },
-                usable && ConfirmedRealtekLine(controller, ports));
+                usable && ConfirmedRealtekLine(controller, ports),
+                usable && detected && port.PortConnection == 0 && port.GenLocation != 1);
         }
+    }
+
+    internal static JackRow AdditionalRow(string id, string name, AnalogInput input)
+    {
+        var endpoint = LineInput.AdditionalEndpoint(id, name, input);
+        var port = input.Port;
+        string color = ColorName(port.ColorRef);
+        string status = input.IsTransducer ? "Test manually" :
+            port.PresenceDetection == true ? "Connected" : "Active · plug unknown";
+        return new(name, input.Location, input.IsIntegrated ? "Integrated" : color,
+            color == "Unknown color" ? "#878798" : $"#{port.ColorRef:X6}", input.Role, status,
+            true, endpoint.SelectionId, ConfirmedLine: !endpoint.ManualOnly, SpeakerFeed: input.IsIntegrated);
     }
 
     internal static JackReport Report(IEnumerable<JackRow> source)
     {
         var rows = source.OrderByDescending(r => r.ColorName == "Green").ThenByDescending(r => r.CanUse)
             .ThenBy(r => r.DeviceName).ThenBy(r => r.Location).ToArray();
-        var green = rows.Where(r => r.ColorName == "Green").ToArray();
+        var green = rows.Where(r => r.ColorName == "Green" && r.Role is "Line In" or "Output").ToArray();
         var candidates = green.Where(r => r.CanUse).ToArray();
         var preferred = candidates is [{ ConfirmedGreen: true, InputId: string id }] ? id : null;
         string summary = preferred != null
@@ -203,7 +257,7 @@ internal static class JackInspector
                     var properties = device.Properties;
                     var form = properties[PropertyKeys.PKEY_AudioEndpoint_FormFactor]?.Value;
                     bool input = device.DataFlow == DataFlow.Capture;
-                    if (input ? form is not (2u or 2) : form is not (1u or 1 or 2u or 2 or 3u or 3)) continue;
+                    if (!input && form is not (1u or 1 or 2u or 2 or 3u or 3 or 5u or 5)) continue;
                     var controller = properties[PropertyKeys.PKEY_Device_ControllerDeviceId]?.Value as string;
                     bool hardware = LineInput.HardwareController(controller);
                     bool speaker = !input && form is (1u or 1) && device.State != DeviceState.NotPresent;
@@ -211,10 +265,18 @@ internal static class JackInspector
                     string id = device.ID;
                     var ports = JackTopology.Read(id);
                     if (speaker)
-                        speakers.Add(hardware ? SpeakerOutput.Inspect(device.State, ports)
-                            : new SpeakerOutput(device.State, SpeakerConnection.Unknown));
+                    {
+                        var output = hardware && controller?.Contains(@"USB\", StringComparison.OrdinalIgnoreCase) == false
+                            ? SpeakerOutput.Inspect(device.State, ports) : new SpeakerOutput(device.State, SpeakerConnection.Unknown);
+                        speakers.Add(output with { OutputId = id, Name = device.FriendlyName, Controller = controller });
+                    }
                     if (!hardware) continue;
-                    if (input && !LineInput.MatchesLine(device, ports)) continue;
+                    if (input && !LineInput.MatchesLine(device, ports))
+                    {
+                        if (LineInput.ReadAnalog(device, ports) is { } analog)
+                            rows.Add(AdditionalRow(id, device.FriendlyName, analog));
+                        continue;
+                    }
                     rows.AddRange(Rows(device.FriendlyName, input ? id : null, device.State, ports, controller));
                 }
                 catch (Exception)

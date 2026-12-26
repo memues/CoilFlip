@@ -7,14 +7,17 @@ namespace OrbitSoundCapture;
 public partial class JackWindow : Window
 {
     private readonly Func<JackReport> scan;
-    private readonly Func<string>? analogStatus;
+    private readonly Func<(IReadOnlyList<Endpoint> Devices, string Status)>? analogStatus;
+    private SpeakerOutput? playback;
     public string? SelectedInputId { get; private set; }
+    public string? SelectedOutputId { get; private set; }
 
-    public JackWindow() : this(JackInspector.Scan, () => AnalogJacks.Inspect().Status) { }
+    public JackWindow() : this(JackInspector.Scan, AnalogJacks.Inspect) { }
 
     internal JackWindow(JackReport sample) : this(() => sample) { }
 
-    private JackWindow(Func<JackReport> scan, Func<string>? analogStatus = null)
+    internal JackWindow(Func<JackReport> scan,
+        Func<(IReadOnlyList<Endpoint> Devices, string Status)>? analogStatus = null)
     {
         this.scan = scan;
         this.analogStatus = analogStatus;
@@ -32,19 +35,36 @@ public partial class JackWindow : Window
             report = new JackReport("Windows could not read the jack information.", []);
         }
         Ports.SelectedIndex = -1;
-        Ports.ItemsSource = report.Ports;
-        Summary.Text = report.GreenOutputOnly && report.Ports.Any(p => p.RearGreen)
-            ? "Rear green jack" : report.Summary;
+        var rows = new List<JackRow>();
+        Summary.Text = report.Ports.Any(p => p.CanUse && p.Role != "Line In")
+            ? "Select an input below. Recording starts only when you press Record or run a test."
+            : report.Summary;
         RearNote.Text = report.RearSummary;
+        RearNote.Visibility = report.Ports.Any(p => p.RearGreen) ? Visibility.Visible : Visibility.Collapsed;
         SpeakerNote.Text = report.SpeakerSummary;
+        playback = report.BuiltInPlayback;
+        UsePlayback.Visibility = playback == null ? Visibility.Collapsed : Visibility.Visible;
+        UsePlayback.ToolTip = playback?.Name;
         if (analogStatus != null)
         {
-            RealtekNote.Text = analogStatus();
+            var (devices, status) = analogStatus();
+            foreach (var input in devices)
+                rows.Add(input.TemporarySpeaker
+                    ? new(input.Label, "Temporary", "Integrated", "#87EDDA", "Speaker pickup",
+                        "Experimental", true, input.SelectionId)
+                    : new(input.Label, "Realtek", "Switchable", "#87EDDA", "Output → Input",
+                        input.ManualOnly ? "Plug unknown" : "Connected", true, input.SelectionId));
+            if (devices.Any(d => d.TemporarySpeaker))
+                SpeakerNote.Text = "A temporary Realtek input path is available. Stop PC playback and try the 5 s test. The wiring may still block pickup.";
+            RealtekNote.Text = devices.Count == 0 ? status :
+                "Switchable outputs change direction when you start a recording or test.";
             RealtekNote.Visibility = Visibility.Visible;
         }
-        int available = report.Ports.Count(CanSelect);
-        Count.Text = $"{available} of {report.Ports.Count} available for Line In";
-        EmptyState.Visibility = report.Ports.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        rows.AddRange(report.Ports);
+        Ports.ItemsSource = rows;
+        int available = rows.Count(CanSelect);
+        Count.Text = $"{available} selectable input{(available == 1 ? "" : "s")}";
+        EmptyState.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Details.ScrollToTop();
         UpdateSelection();
     }
@@ -58,10 +78,13 @@ public partial class JackWindow : Window
         UseLineIn.IsEnabled = CanSelect(port);
         string hint = port switch
         {
-            null when Ports.Items.OfType<JackRow>().Any(CanSelect) => "Select an active Line In.",
-            null => "No verified Line In available.",
-            _ when UseLineIn.IsEnabled => "Press “Use Line In” to select this device on the main screen.",
-            _ => "This jack is unavailable for Line In."
+            null when Ports.Items.OfType<JackRow>().Any(CanSelect) => "Choose a recording input.",
+            null => "No verified analog input available.",
+            { SpeakerFeed: true } => "Test the speaker feed with PC playback stopped.",
+            { Role: "Speaker pickup" } => "Test nearby sound with PC playback off. Stop restores speaker mode.",
+            { Role: "Output → Input" } => "Recording leaves this output in input mode. Use passive headphones only.",
+            _ when UseLineIn.IsEnabled => "Press “Use input” to select this device on the main screen.",
+            _ => "Windows does not offer this connection as a separate input."
         };
         SelectionHint.Text = hint + " This check records no audio.";
     }
@@ -69,6 +92,13 @@ public partial class JackWindow : Window
     private void RefreshClick(object sender, RoutedEventArgs e) => ReadPorts();
     private void PortChanged(object sender, SelectionChangedEventArgs e) => UpdateSelection();
     private void DismissClick(object sender, RoutedEventArgs e) => Close();
+
+    private void PlaybackClick(object sender, RoutedEventArgs e)
+    {
+        if (playback?.OutputId is not string id) return;
+        SelectedOutputId = id;
+        DialogResult = true;
+    }
 
     private void UseClick(object sender, RoutedEventArgs e)
     {

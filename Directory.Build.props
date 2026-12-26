@@ -3,7 +3,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Deterministic>true</Deterministic>
-    <Version>1.6.2</Version>
+    <Version>1.7.0-preview.1</Version>
     <Authors>memues</Authors>
     <RepositoryUrl>https://github.com/memues/CoilFlip</RepositoryUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

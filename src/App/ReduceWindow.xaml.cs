@@ -28,7 +28,7 @@ public partial class ReduceWindow : Window
         this.channel = channel;
         this.volume = Math.Clamp(volume, .01f, .25f);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
-        Route.Text = "LINE IN     /     " + (mono ? "MONO" : LineInput.ChannelName(channel).ToUpperInvariant());
+        Route.Text = "INPUT     /     " + (mono ? "MONO" : LineInput.ChannelName(channel).ToUpperInvariant());
         SourceText.ToolTip = SourceText.Text = input.Label;
         OutputText.ToolTip = OutputText.Text = output.Label;
         foreach (int seconds in Durations) Duration.Items.Add($"{seconds} seconds");
@@ -96,14 +96,14 @@ public partial class ReduceWindow : Window
                 Progress.IsIndeterminate = true;
                 Title = "Processing  ·  CoilFlip";
                 ShowStatus("Processing", Brushes.PaleTurquoise);
-                Notice.Text = "Comparing Line In with the playback reference locally.";
+                Notice.Text = "Comparing input audio with the playback reference locally.";
             }
         });
         Controls();
         Progress.Value = 0;
         Title = "● Recording  ·  CoilFlip";
         ShowStatus("Recording", Brushes.LightCoral);
-        Notice.Text = $"Recording Line In and the playback reference for {seconds} seconds. Press Esc to cancel.";
+        Notice.Text = $"Recording input and the playback reference for {seconds} seconds. Press Esc to cancel.";
         try
         {
             var result = await DuplexCapture.RunAsync(input, output, channel, seconds, progress, session.Token);

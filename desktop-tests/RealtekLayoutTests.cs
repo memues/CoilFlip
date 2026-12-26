@@ -119,8 +119,13 @@ internal static class RealtekLayoutTests
         // An output-only pin must be excluded even when present in the stage's list.
         codec.Pin(0x14, 0x1001c);
         codec.Pin(0x15, 0x34);
-        codec.Pin(0x16, 0x30); // No presence detection.
-        Check(RealtekLayout.Read(codec, 1).Pins is [0x15], "pin input and presence required");
+        codec.Pin(0x16, 0x30); // No presence detection. The physical path still exists.
+        codec.Pin(0x17, 0x20); // Input only.
+        codec.Pin(0x18, 0xb4); // Contradictory HDMI capability.
+        codec.Pin(0x19, 0x2034); // VRef cannot be switched to Hi-Z.
+        Check(RealtekLayout.Read(codec, 1).Pins is [0x15, 0x16], "only bidirectional analog pins reach the ADC");
+        Check(!AnalogJacks.Eligible(0x16, 0x02214020, 0x30, 0x80000000, 0xc0),
+            "no automatic eligibility without a physical presence switch");
         codec.Widget(0x22, 0x20010b, 0, compact);
         Check(RealtekLayout.Read(codec, 1).Routes.Count == 0, "mixer cannot isolate inputs");
 

@@ -13,6 +13,7 @@
     <ProjectReference Include="../Core/Core.csproj" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <Compile Include="../App/LineInput.cs" Link="Audio/LineInput.cs" />
+    <Compile Include="../App/AnalogInput.cs" Link="Audio/AnalogInput.cs" />
     <Compile Include="../App/AutoPair.cs" Link="Audio/AutoPair.cs" />
     <Compile Include="../App/JackInspector.cs" Link="Audio/JackInspector.cs" />
     <Compile Include="../App/JackTopology.cs" Link="Audio/JackTopology.cs" />

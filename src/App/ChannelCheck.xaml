@@ -5,7 +5,7 @@
  Background="#191932" FontFamily="Segoe UI" WindowStartupLocation="CenterOwner"
  ResizeMode="NoResize" PreviewKeyDown="OnKey" Closing="OnClosing">
  <StackPanel Margin="30,24">
-  <TextBlock Foreground="#87EDDA" FontWeight="SemiBold" Text="LINE IN     /     LEFT AND RIGHT     /     10 SECONDS"/>
+  <TextBlock Foreground="#87EDDA" FontWeight="SemiBold" Text="INPUT     /     LEFT AND RIGHT     /     10 SECONDS"/>
   <TextBlock Name="Heading" Text="Compare channels" Margin="0,14,0,8" Foreground="White" FontSize="26" FontWeight="SemiBold"
              AutomationProperties.LiveSetting="Polite"/>
   <ScrollViewer MaxHeight="206" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

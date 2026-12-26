@@ -21,19 +21,27 @@ internal static class RealtekRoutingTests
     private sealed class Registers(bool selector) : IHdaControl
     {
         public uint Control = 0x40, Sense = 0x80000000, Level = OldGain, Selection = 2;
-        public uint Tag, OtherTag, Writes;
+        public uint PinConfig = Config, PinCaps = 0x1003e, Tag, OtherTag, PlaybackTag, Writes;
+        public bool NoSense;
+        public uint? ChangeOnPlaybackCheck;
+        private uint ReadPlaybackTag()
+        {
+            if (ChangeOnPlaybackCheck is uint next) Control = next;
+            return PlaybackTag;
+        }
         public readonly uint[] Mixer = [0x80, 0x80, 0x80];
 
         public uint Parameter(uint node, uint id) => (node, id) switch
         {
-            (Pin, 12) => 0x1003e, (Adc, 9) => 0x10010b, (Adc, 13) => 0x80002f19,
+            (Pin, 12) => PinCaps, (Adc, 9) => 0x10010b, (Adc, 13) => 0x80002f19,
             _ => throw new Exception("Unexpected parameter")
         };
 
         public uint Get(uint node, uint verb, uint payload = 0) => (node, verb) switch
         {
-            (Pin, 0xf1c) => Config, (Pin, 0xf09) => Sense, (Pin, 0xf07) => Control,
+            (Pin, 0xf1c) => PinConfig, (Pin, 0xf09) when !NoSense => Sense, (Pin, 0xf07) => Control,
             (Adc, 0xf06) => Tag, (Other, 0xf06) => OtherTag,
+            (2, 0xf06) => ReadPlaybackTag(),
             (Adc, 0xb) => Level,
             (Stage, 0xf01) when selector => Selection,
             (Stage, 0xb) when !selector => Mixer[payload & 15],
@@ -44,6 +52,8 @@ internal static class RealtekRoutingTests
         {
             Writes++;
             if ((node, verb, payload) == (Pin, 0x707u, 0x20u)) { Control = payload; return; }
+            if ((node, verb, payload) == (Pin, 0x707u, 0x40u) && PinConfig == 0x90170110 && Tag == 0)
+            { Control = payload; return; }
             Check(verb != 3 || (payload & 0xf000) == 0x7000, "paired input gain");
             if (node == Adc && verb == 3) { Level = payload & 255; return; }
             Check((Level & 128) != 0 && node == Stage, "route changes only on a muted ADC");
@@ -52,16 +62,143 @@ internal static class RealtekRoutingTests
             else throw new Exception("Unexpected register write");
         }
 
+        public RealtekJack Jack() => new(new("synthetic", 0x10ec1220, 0x12345678, 0x1011),
+            0, 1, Pin, PinConfig, AnalogJacks.NeedsManualSelection(PinConfig, PinCaps),
+            AnalogJacks.SpeakerCandidate(Pin, PinConfig, PinCaps));
+
         public RealtekRouting Routing()
         {
-            var jack = new RealtekJack(new("synthetic", 0x10ec1220, 0x12345678, 0x1011), 0, 1, Pin, Config);
             var route = new AnalogRoute(Adc, Stage, Gain, selector, [0x1a, Pin, 0x18]);
-            return new(this, new RealtekLayout([Other, Adc], [route], [Pin]), jack);
+            return new(this, new RealtekLayout([Other, Adc], [route], [Pin]) { PlaybackConverters = [2] }, Jack());
         }
+    }
+
+    private static void FrontPanels()
+    {
+        const uint front = 0x02214020;
+        foreach (var (config, caps) in new[] { (front, 0x30u), (front | 0x100, 0x1003eu) })
+        {
+            // Unwired jack switches must not be read, even if the codec has a sense pin.
+            var h = new Registers(false) { PinConfig = config, PinCaps = caps, NoSense = true, Control = 0xc0 };
+            var jack = h.Jack();
+            var endpoint = jack.Endpoint();
+            Check(jack.Available(h) && endpoint is { ManualOnly: true, IsDefault: false, OpenDirect: not null } &&
+                endpoint.Label.Contains("Front green") && endpoint.Label.Contains("plug unknown"),
+                "case panel without plug detection is always manual");
+            Check(!AnalogJacks.Eligible(Pin, config, caps, 0x80000000, 0xc0),
+                "a stale sense cannot auto-select an unsensed panel");
+            var route = h.Routing();
+            route.Prepare();
+            Check(h.Writes == 0, "discovery and preparation only read registers");
+            route.SwitchJack();
+            h.Tag = 0x40;
+            route.Select();
+            route.Verify();
+            Check(h.Mixer is [0x80, 0, 0x80] && !AnalogJacks.WasConverted(jack), "manual pin isolated without tracking a plug");
+            h.Control = 0xc0;
+            Reject(route.Verify, "driver reset the panel output");
+            h.Control = 0x20;
+            h.PinCaps &= ~0x20u;
+            Reject(route.Verify, "input capability lost");
+            h.PinCaps = caps;
+            h.PinConfig = 0x90170110;
+            Reject(route.Verify, "jack changed to an integrated speaker");
+            route.Release();
+            h.Tag = 0;
+            route.RestoreGain();
+            Check(h.Level == OldGain && h.Mixer.All(level => level == 128), "panel routed down cleanly");
+        }
+
+        var unplugged = new Registers(false) { PinConfig = front, Sense = 0 };
+        Reject(unplugged.Routing().Prepare, "empty sensed front panel");
+        Check(!AnalogJacks.Eligible(Pin, front, 0x34, 0, 0x40, manualOnly: true) && unplugged.Writes == 0,
+            "manual mode cannot override an unplugged sensor");
+        var changed = new Registers(false) { PinConfig = front, PinCaps = 0x30 };
+        var stale = changed.Routing();
+        stale.Prepare();
+        string oldId = changed.Jack().Endpoint().Id;
+        changed.PinCaps = 0x34;
+        Reject(stale.SwitchJack, "a change of sense capability during setup");
+        Check(changed.Writes == 0 && changed.Jack().Endpoint().Id != oldId, "changed capability requires reselection");
+
+        foreach (uint bad in new uint[] { 0x90170110, 0xc2214020, 0x41214020, 0x11214020, 0x32214020,
+            0x02444020, 0x02054020, 0x02064020, 0x02a19020, 0x02214000 })
+            Check(!AnalogJacks.Eligible(Pin, bad, 0x30, 0, 0x40, manualOnly: true),
+                $"unsafe manual pin {bad:x8}");
+        foreach (uint type in new uint[] { 1, 2, 4, 7, 8, 9, 11 })
+        {
+            var dock = new Registers(false) { PinConfig = 0x22004020 | (type << 16) };
+            Check(dock.Jack().Available(dock) && dock.Jack().Endpoint().Label.Contains("Dock"),
+                $"external analog connector {type}");
+        }
+        Check(AnalogJacks.Eligible(Pin, 0x09214020, 0x34, 0x80000000, 0x40), "drive-bay panel");
+        Console.WriteLine("PASS  external panels, dock jacks and manual selection without plug sensing");
+    }
+
+    private static void BuiltInSpeakers()
+    {
+        const uint speaker = 0x90170110;
+        var h = new Registers(false) { PinConfig = speaker, PinCaps = 0x30, NoSense = true };
+        var pin = h.Jack();
+        Check(pin.FixedSpeaker && pin.Available(h) &&
+            pin.Endpoint() is { ManualOnly: true, TemporarySpeaker: true, LocalOnly: true },
+            "built-in analog speaker requires explicit local choice");
+        foreach (uint caps in new uint[] { 0x10, 0x20, 0x34, 0x70, 0xb0, 0x3730, 0x10030, uint.MaxValue })
+            Check(!AnalogJacks.SpeakerCandidate(Pin, speaker, caps), "amplifier, bias or unsuitable pin");
+        foreach (uint config in new uint[] { 0xd0170110, 0x90170100, 0x90a70110, 0x90150110, 0x40170110 })
+            Check(!AnalogJacks.SpeakerCandidate(Pin, config, 0x30), "wrong speaker identity");
+
+        var route = h.Routing();
+        h.PlaybackTag = 0x20;
+        Reject(route.Prepare, "speaker in use");
+        Check(h.Writes == 0, "busy speaker left untouched");
+        h.PlaybackTag = 0;
+        route.Prepare();
+        foreach (uint next in new uint[] { 0x20, 0xc0 })
+        {
+            h.ChangeOnPlaybackCheck = next;
+            Reject(route.SwitchJack, "speaker changed by the driver during startup");
+            route.RestoreSpeaker();
+            Check(h.Writes == 0 && h.Control == next, "never claim or overwrite a driver change");
+            h.Control = 0x40;
+        }
+        h.ChangeOnPlaybackCheck = null;
+        Console.WriteLine("PASS  driver changes during speaker setup abort before any write");
+        h.PlaybackTag = 0x20;
+        Reject(route.SwitchJack, "playback started after discovery");
+        h.PlaybackTag = 0;
+        route.SwitchJack();
+        Check(h.Control == 0x20, "temporary high impedance input");
+        route.RestoreSpeaker(); // Simulated stream-open failure before ADC selection.
+        Check(h.Control == 0x40, "failed start restores output");
+
+        route = h.Routing();
+        route.Prepare();
+        route.SwitchJack();
+        h.Tag = 0x50;
+        route.Select();
+        route.Verify();
+        h.PlaybackTag = 0x20;
+        Reject(route.Verify, "playback contention during capture");
+        route.Release();
+        Reject(route.RestoreSpeaker, "restore while capture is still active");
+        h.Tag = h.PlaybackTag = 0;
+        route.RestoreGain();
+        h.Control = 0xc0;
+        Reject(route.RestoreSpeaker, "independent driver change");
+        Check(h.Control == 0xc0, "foreign state preserved");
+        h.Control = 0x20;
+        route.RestoreSpeaker();
+        uint count = h.Writes;
+        route.RestoreSpeaker();
+        Check(h.Writes == count && h.Control == 0x40 && h.Level == OldGain, "idempotent speaker restore");
+        Console.WriteLine("PASS  integrated speaker capability, idle checks, isolated recording and restoration");
     }
 
     public static void Run()
     {
+        BuiltInSpeakers();
+        FrontPanels();
         foreach (bool selector in new[] { false, true })
         {
             var h = new Registers(selector) { OtherTag = 0x30 };

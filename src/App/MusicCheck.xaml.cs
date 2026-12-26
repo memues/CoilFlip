@@ -33,7 +33,7 @@ public partial class MusicCheck : Window
         this.output = output;
         this.channel = channel;
         this.volume = Math.Clamp(volume, .01f, .5f);
-        Route.Text = "MUSIC TEST     /     LINE IN     /     " +
+        Route.Text = "MUSIC TEST     /     INPUT     /     " +
             (mono ? "MONO" : LineInput.ChannelName(channel).ToUpperInvariant());
         SourceText.Text = "Input  ·  " + input.Label;
         OutputText.Text = "Output  ·  " + output.Label;
@@ -61,7 +61,7 @@ public partial class MusicCheck : Window
             if (phase == Phase.Done) Replay();
             else
             {
-                View(Phase.Quiet, "1 / 3    Recording Line In", "Measuring background noise. Keep the speaker still.");
+                View(Phase.Quiet, "1 / 3    Recording input", "Measuring background noise. Keep the speaker still.");
                 line.Start(input, block =>
                 {
                     int at = count;
@@ -86,14 +86,14 @@ public partial class MusicCheck : Window
             {
                 case Phase.Quiet:
                     Progress.Value = Math.Min(1, (double)n / Rate);
-                    if (seconds > 4) throw new IOException("Line In did not start in time.");
+                    if (seconds > 4) throw new IOException("The selected input did not start in time.");
                     if (n < Rate) return;
-                    View(Phase.Melody, "2 / 3    Playing the melody", "Recording through Line In. A short pause follows the melody.");
+                    View(Phase.Melody, "2 / 3    Playing the melody", "Recording through the selected input. A short pause follows the melody.");
                     player.Play(Sound.Example(), output.Id, volume);
                     break;
                 case Phase.Melody:
                     Progress.Value = Math.Clamp((n - Rate) / (10d * Rate), 0, 1);
-                    if (seconds > 13) throw new IOException("The Line In recording did not finish in time.");
+                    if (seconds > 13) throw new IOException("The input recording did not finish in time.");
                     if (n < take.Length) return;
                     line.Stop();
                     player.Stop();
@@ -107,7 +107,7 @@ public partial class MusicCheck : Window
                     // input, filtered below 30 Hz with peak-limited gain, for the second playback.
                     heard = LineSignal.Boost(take, 60);
                     Array.Clear(take);
-                    View(Phase.Gap, "Recording stopped", "Next, you’ll hear only the Line In recording. " + Summary);
+                    View(Phase.Gap, "Recording stopped", "Next, you’ll hear only the input recording. " + Summary);
                     break;
                 case Phase.Gap:
                     if (seconds >= 1.1) Replay();
@@ -133,7 +133,7 @@ public partial class MusicCheck : Window
 
     private void Replay()
     {
-        View(Phase.Replay, "3 / 3    Playing the Line In recording", "Line In is closed. You’re hearing only the recording. " + Summary);
+        View(Phase.Replay, "3 / 3    Playing the input recording", "The input is closed. You’re hearing only the recording. " + Summary);
         player.Play(heard!, output.Id, volume * .72f);
     }
 

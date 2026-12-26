@@ -24,8 +24,15 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (args is ["--live-output-test", var label]) return RenderTest.Run(label);
+        if (args is ["--inspect-analog"])
+        {
+            var scan = AnalogJacks.Inspect();
+            Console.WriteLine("Read-only analog scan (no capture) · " + scan.Status);
+            return 0;
+        }
         ConverterTests.Run();
         LineInputTests.Run();
+        AnalogInputTests.Run();
         AutoChannelTests.Run();
         RealtekFilterTests.Run();
         RealtekLayoutTests.Run();
@@ -145,6 +152,7 @@ internal static class Program
                 CheckGreenDefault(args);
                 CheckRealtekDefault();
                 CheckAnalogSelection();
+                CheckPanelAndSpeakerChoices(args);
                 Element<RadioButton>("Vibration").IsChecked = true;
                 Check(Element<ComboBox>("Inputs").SelectedIndex < 0 && !ButtonOf("Record").IsEnabled,
                     "no automatic serial access");
@@ -210,6 +218,16 @@ internal static class Program
             ButtonOf("Record").IsEnabled && !ButtonOf("Stop").IsEnabled, "Realtek Windows Line In selected while idle");
         Click("Refresh");
         Check(box.SelectedItem is Endpoint { RequireRealtekLine: true }, "manual refresh preserves line checks");
+        var front = blue with { GeoLocation = 2 };
+        report = JackInspector.Report(report.Ports.Concat(JackInspector.Rows("Front panel", "front",
+            NAudio.CoreAudioApi.DeviceState.Active, [front], hardware)));
+        inputs = [inputs[0], new("front", "Front panel", false)];
+        window.RefreshConnectedInputs();
+        Check(box.SelectedItem is Endpoint { RequireRealtekLine: true, Id: "front" } && !ButtonOf("Stop").IsEnabled,
+            "one newly connected Windows front input wins with a rear input still connected");
+        Click("Refresh");
+        Check(box.SelectedItem is Endpoint { RequireRealtekLine: true, Id: "front" },
+            "front line selection remains verified across refresh");
         report = JackInspector.Report([]);
         window.RefreshConnectedInputs();
         Check(box.SelectedIndex < 0 && !ButtonOf("Record").IsEnabled, "loss of Realtek plug evidence clears selection");
@@ -263,6 +281,82 @@ internal static class Program
         Click("Refresh");
         Check(box.SelectedIndex < 0 && !ButtonOf("Record").IsEnabled && opens == 0,
             "manual refresh never substitutes a disconnected input or starts capture");
+        window.Close();
+        window = original;
+    }
+
+    private static void CheckPanelAndSpeakerChoices(string[] args)
+    {
+        var original = window;
+        const string hda = @"{1}.HDAUDIO\FUNC_01&VEN_10EC&DEV_0295&SUBSYS_12345678&REV_1011\4&123&0&0001";
+        var filter = new RealtekFilter(@"\\?\hdaudio#func_01&ven_10ec&dev_0295&subsys_12345678&rev_1011#4&123&0&0001#{demo}",
+            0x10ec0295, 0x12345678, 0x1011);
+        var speaker = new SpeakerOutput(NAudio.CoreAudioApi.DeviceState.Active, SpeakerConnection.Integrated,
+            "test-speaker", "Laptop speakers") { Controller = hda };
+        Check(AnalogJacks.MatchesSpeaker(filter, [speaker]) &&
+            !AnalogJacks.MatchesSpeaker(filter, [speaker, speaker]) &&
+            !AnalogJacks.MatchesSpeaker(filter, [speaker with { Controller = hda + "2" }]) &&
+            !AnalogJacks.MatchesSpeaker(filter, [speaker with { Connection = SpeakerConnection.Shared }]),
+            "integrated speakers match a unique controller instance");
+        var fixedPin = new RealtekJack(filter, 0, 1, 0x14, 0x90170110, true, true).Endpoint();
+        var front = new RealtekJack(filter, 0, 1, 0x1b, 0x02214120, true).Endpoint();
+        var port = new JackInfo(0xff66bb, 1, 2, 0, 0, true, true);
+        var mic = new AnalogInput("Mic jack", port, hda, new Guid("DFF21BE1-F70F-11D0-B917-00A0C9223196"));
+        var aux = new AnalogInput("Analog in", port, hda, new Guid("DFF21FE1-F70F-11D0-B917-00A0C9223196"));
+        var micRow = JackInspector.AdditionalRow("front", "Front panel microphone", mic);
+        var micInput = LineInput.AdditionalEndpoint("front", "Front panel microphone", mic);
+        var auxInput = LineInput.AdditionalEndpoint("front", "Front panel auxiliary input", aux);
+        Endpoint[] inputs = [micInput];
+        Endpoint[] direct = [front, fixedPin];
+        var report = JackInspector.Report([micRow]) with { Speakers = [speaker] };
+        window = new MainWindow(() => report, () => inputs, d => d.Analog?.IsMicrophone == true ?
+            ("Mono", 1) : ("Stereo", 2), () => direct);
+        new WindowInteropHelper(window).EnsureHandle();
+        var box = Element<ComboBox>("Inputs");
+        Check(box.Items.Count == 3 && box.SelectedIndex < 0 && !ButtonOf("Record").IsEnabled,
+            "no automatic selection for unsensed front, built-in speaker or mic");
+        window.RefreshConnectedInputs();
+        Check(box.SelectedIndex < 0 && !ButtonOf("Record").IsEnabled, "manual sources remain idle on refresh");
+        window.SelectCheckedLineIn(micInput.SelectionId);
+        Check(Equals(box.SelectedItem, micInput) && ButtonOf("Record").IsEnabled &&
+            !ButtonOf("BroadcastButton").IsEnabled && !ButtonOf("Compare").IsEnabled &&
+            Element<TextBlock>("InputHint").Text.Contains("mic"), "external microphone explicitly selected and identified");
+        inputs = [auxInput];
+        report = JackInspector.Report([JackInspector.AdditionalRow("front", "Front AUX", aux)]) with { Speakers = [speaker] };
+        Click("Refresh");
+        Check(box.SelectedIndex < 0, "same ID with changed pin cannot silently replace the microphone");
+        window.SelectCheckedLineIn(micInput.SelectionId);
+        Check(box.SelectedIndex < 0, "stale selection from Jack check rejected");
+        Click("Refresh");
+        Check(Equals(box.SelectedItem, auxInput) && !ButtonOf("BroadcastButton").IsEnabled,
+            "confirmed front auxiliary input can be preferred");
+        window.SelectCheckedLineIn(front.SelectionId);
+        Check(Equals(box.SelectedItem, front) && ButtonOf("Record").IsEnabled &&
+            Element<TextBlock>("InputHint").Text.Contains("Plug unknown"), "unsensed front selectable by hand");
+        Element<CheckBox>("Unlimited").IsChecked = true;
+        window.SelectCheckedLineIn(fixedPin.SelectionId);
+        Check(Equals(box.SelectedItem, fixedPin) && !ButtonOf("BroadcastButton").IsEnabled &&
+            !ButtonOf("Compare").IsEnabled && !ButtonOf("Music").IsEnabled && !ButtonOf("ReduceButton").IsEnabled &&
+            ButtonOf("Record").Content is "Start recording" && ButtonOf("Pause").IsEnabled &&
+            Element<CheckBox>("Unlimited").Visibility == Visibility.Collapsed && !ButtonOf("Stop").IsEnabled,
+            "built-in experiment stays idle, time limited, local and separate from playback");
+        if (args.Length == 1)
+        {
+            AnonymizeOutput();
+            Render(Path.Combine(args[0], "speaker-experiment.png"));
+        }
+        var dialog = new JackWindow(() => report, () => (direct, ""));
+        new WindowInteropHelper(dialog).EnsureHandle();
+        Check(dialog.Ports.Items.Count == 3 && dialog.UsePlayback.Visibility == Visibility.Visible &&
+            dialog.SpeakerNote.Text.Contains("temporary") && dialog.Ports.SelectedIndex < 0,
+            "physical speaker pickup and PC playback have separate explicit controls");
+        if (args.Length == 1) RenderDialog(dialog, args[0], "front-panel");
+        dialog.Close();
+        window.SelectCheckedPlayback("removed");
+        Check(Element<RadioButton>("Headphones").IsChecked == true, "stale playback shortcut cannot switch modes");
+        window.SelectCheckedPlayback("test-speaker");
+        Check(Element<RadioButton>("SystemSound").IsChecked == true && box.SelectedIndex < 0 && !ButtonOf("Record").IsEnabled,
+            "missing output cannot be replaced by Windows default playback");
         window.Close();
         window = original;
     }
