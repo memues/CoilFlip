@@ -1,6 +1,6 @@
 # CoilFlip
 
-**1.7 Preview 4 (local build)** preselects a recording input at startup when it can identify one. You can change it in the **Speaker** drop-down or **Jack check**. The public downloads below are for Preview 2.
+**1.7 Preview 5 (local build)** preselects a recording input at startup when it can identify one. You can change it in the **Speaker** drop-down or **Jack check**. It also rejects conflicting digital connector information on Line In devices. The public downloads below are for Preview 2.
 
 **[1.7 Preview 2](https://github.com/memues/CoilFlip/releases/tag/v1.7.0-preview.2)** lets you [check the front headphone jack manually](#when-the-plug-is-not-detected) when Realtek reports an empty socket.
 
@@ -26,7 +26,7 @@ Use your own test sounds in a controlled space. Avoid recording other people and
 
 ## When the plug is not detected
 
-At startup, CoilFlip prefers a detected external jack or a verified line input. If neither is available, Preview 4 looks for a single reversible green Realtek jack already in **Input mode** whose sensor cannot confirm the plug. It preselects that jack. If several qualify, the app leaves the choice to you. Opening CoilFlip does not change the jack direction or start recording.
+At startup, CoilFlip prefers a detected external jack or a verified line input. If neither is available, Preview 5 looks for a single reversible green Realtek jack already in **Input mode** whose sensor cannot confirm the plug. It preselects that jack. If several qualify, the app leaves the choice to you. Opening CoilFlip does not change the jack direction or start recording.
 
 Check the selected jack in **Speaker**. For passive headphones connected to the case, choose **Front green · Realtek …**. Use **Rear green** for the rear green socket. To change the selection, use the drop-down or open **Jack check**, choose the correct row and click **Use input**.
 
@@ -292,6 +292,19 @@ try {
 
 Audio stays local unless you start streaming. The receiver can retain audio. Users who can inspect FFmpeg’s command line may see the URL, key or passphrase. Plain RTMP and SRT without a passphrase transmit unencrypted audio. Local tests decoded RTMP, SRT and encrypted SRT. An untrusted RTMPS certificate was rejected. A trusted remote RTMPS receiver was not tested. A short SRT test lost about 0.35 seconds at shutdown. Leave a short silence before stopping.
 
+## Simulated audio devices
+
+The [test suite](#build-from-source) runs offline with synthetic Windows endpoints, simulated HD Audio registers and generated audio buffers. It never opens a microphone, a playback device or a physical driver stream in simulation mode. A pass means the observed outcome matched the expectation. For example, an output-only socket should be rejected.
+
+| What the simulator checks | Checks | What the result means |
+| --- | ---: | --- |
+| Startup and input choice | 1,152 | 432 starting configurations and 720 checks that an explicit choice survives refresh. |
+| Windows device descriptions | 19,278 | Tests role, connector, language, bus and state. A digital label or optical or digital connector must not be accepted as analog Line In. |
+| Realtek routing | 6,156 | 38 simulated topologies with direct, mixer and selector routes. Includes busy devices, changing pins and invalid streams. |
+| Audio formats | 1,746 | Compares converted signals from 492 source formats with mathematical references and rejects 18 invalid inputs. |
+
+A separate parser test checks all 65,536 possible four-digit Realtek device IDs. It checks syntax only. These values do not represent 65,536 cards. The simulations cannot verify board wiring, a manufacturer's driver implementation, jack sensors or physical sound pickup on an untested PC.
+
 ## Build from source
 
 Use Windows x64 with the .NET 10 SDK. From the repository root, run the following in PowerShell. The default tests use fixtures and the two published WAVs. They do not start a live recording.
@@ -301,6 +314,8 @@ dotnet restore --locked-mode
 dotnet build -c Release --no-restore -warnaserror
 dotnet run --project tests -c Release --no-build
 dotnet run --project desktop-tests -c Release --no-build
+# Omit the CSV path for console output only, or supply a new file name.
+dotnet run --project desktop-tests -c Release --no-build -- --simulate-audio audio-checks.csv
 dotnet publish src/App/App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o artifacts
 dotnet publish src/Cli/Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o cli-artifacts
 ```

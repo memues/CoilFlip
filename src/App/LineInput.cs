@@ -33,9 +33,9 @@ public sealed class LineInput : IDisposable
     };
 
     private static readonly Guid LineJack = new("DFF21FE3-F70F-11D0-B917-00A0C9223196");
-    private static readonly string[] DigitalLabels = ["hdmi", "displayport", "spdif", "usb"];
     private static readonly string[] Excluded = new[]
     {
+        "hdmi", "displayport", "spdif",
         "mic", "mikrofon", "headset", "headphone", "earphone", "kulaklik", "handsfree",
         "stereomix", "karistirici", "karisim", "mix", "whatyouhear", "whatuhear",
         "loopback", "geridongu", "virtual", "sanal", "cable", "voicemeeter", "voicemod",
@@ -156,10 +156,14 @@ public sealed class LineInput : IDisposable
         var model = Normalize(adapter);
         if (ConflictingLineLabels(name, desc, model)) return false;
         bool realtek = RealtekController(controller);
-        if (realtek && DigitalLabels.Any(term => name.Contains(term) || desc.Contains(term) || model.Contains(term)))
+        // A USB interface may expose its own analog line input. A Realtek HDA
+        // endpoint carrying a USB label has conflicting controller metadata.
+        if (realtek && (name.Contains("usb") || desc.Contains("usb") || model.Contains("usb")))
             return false;
         bool named = IsLineName(label), described = IsLineName(description);
-        if (named && described) return true;
+        // EPcxConnectionType: optical and other digital connections contradict
+        // an analog Line In label. Missing topology still permits manual use.
+        if (named && described) return topology == null || !topology().Any(p => p.ConnectionType is 5 or 6);
 
         // Some drivers expose only the color after reassignment. Require an
         // exact alias, a physical line pin and independent adapter confirmation.

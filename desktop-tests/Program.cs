@@ -23,6 +23,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--simulate-audio"]) return AudioSimulation.Run(null);
+        if (args is ["--simulate-audio", var csv]) return AudioSimulation.Run(csv);
         if (args is ["--live-output-test", var label]) return RenderTest.Run(label);
         if (args is ["--inspect-analog"])
         {
