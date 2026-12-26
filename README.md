@@ -1,6 +1,6 @@
 # CoilFlip
 
-**1.7 Preview 3 (local build)** shows the current jack direction separately from plug detection. The public downloads below are for Preview 2.
+**1.7 Preview 4 (local build)** preselects a recording input at startup when it can identify one. You can change it in the **Speaker** drop-down or **Jack check**. The public downloads below are for Preview 2.
 
 **[1.7 Preview 2](https://github.com/memues/CoilFlip/releases/tag/v1.7.0-preview.2)** lets you [check the front headphone jack manually](#when-the-plug-is-not-detected) when Realtek reports an empty socket.
 
@@ -26,9 +26,11 @@ Use your own test sounds in a controlled space. Avoid recording other people and
 
 ## When the plug is not detected
 
-If a passive headphone is connected to the case but the Realtek sensor still reports no plug, open **Speaker → Jack check**. Select **Front green · Realtek …**, then **Use input**. Select **Rear green** only for the rear green socket. These options require a reversible 3.5 mm jack with a verified analog capture path. Neither option is selected automatically.
+At startup, CoilFlip prefers a detected external jack or a verified line input. If neither is available, Preview 4 looks for a single reversible green Realtek jack already in **Input mode** whose sensor cannot confirm the plug. It preselects that jack. If several qualify, the app leaves the choice to you. Opening CoilFlip does not change the jack direction or start recording.
 
-**Input mode** means the codec has configured the jack for recording. **Output → Input** means the jack can switch when a test or recording starts. **Plug detected** requires a positive reading from the physical sensor. With **Manual selection**, check the connection yourself.
+Check the selected jack in **Speaker**. For passive headphones connected to the case, choose **Front green · Realtek …**. Use **Rear green** for the rear green socket. To change the selection, use the drop-down or open **Jack check**, choose the correct row and click **Use input**.
+
+**Input mode** means the codec has configured the jack for recording. **Output → Input** means the jack can switch when a test or recording starts. **Plug detected** requires a positive reading from the physical sensor. **Check connection** means you need to verify the plug yourself, even if CoilFlip preselected the jack.
 
 Stop playback. Choose **5 s test** and confirm the physical connection. In a private space, keep quiet for two seconds and hum softly near the earpiece for the last three seconds. A steady noise floor alone cannot prove acoustic pickup. If the signal does not respond, check the front panel cable and try a physical Line In with a compatible passive headphone.
 
@@ -36,7 +38,14 @@ The desktop app asks again before each test or local recording (up to 60 seconds
 
 In a two-second level check on an ALC897, the front jack delivered data on both channels while the sensor reported no plug. This verified the recording path. Acoustic pickup through the earpiece still needs a controlled sound test.
 
-![Example with simulated front and rear jacks whose sensors report no plug](docs/check-plug.png)
+<details>
+<summary>See startup selection and Jack check with simulated front and rear jacks</summary>
+
+![Front green is selected on startup because it is the only green jack in input mode. Recording has not started.](docs/startup.png)
+
+![Jack check highlights Front green and offers Rear green as another choice](docs/check-plug.png)
+
+</details>
 
 ## Front panels and laptops
 
@@ -145,7 +154,7 @@ The device must provide an electrical path from a passive speaker coil to Line I
 
 1. Open **CoilFlip → Speaker**. Plug in passive wired headphones. While the window is active and idle, CoilFlip selects the newly connected analog output. If several are already connected at launch, it prefers **Rear green** when available. You can pick another jack from the list. Leave **Channel** on **Auto**.
 2. Check the jack name and choose **Start recording** or **5 s test**. Only the selected jack switches to input when you start a recording or test. Playback through that jack stops. For playback, CoilFlip looks for a separate device such as USB or HDMI.
-3. Choose **Stop → Save WAV** to keep your recording as 48 kHz mono. Unplugging a sensed jack stops capture. For **Manual selection** or **Plug unknown**, stop manually before unplugging. **The external jack stays in input mode after Stop or exit.** Reconnecting the plug, restarting the computer or resetting the driver can restore playback. Use passive headphones only. Never connect a powered source to a switchable output.
+3. Choose **Stop → Save WAV** to keep your recording as 48 kHz mono. Unplugging a sensed jack stops capture. For **Check connection** or **Plug unknown**, stop manually before unplugging. **The external jack stays in input mode after Stop or exit.** Reconnecting the plug, restarting the computer or resetting the driver can restore playback. Use passive headphones only. Never connect a powered source to a switchable output.
 
 Example with simulated device information and an independent HDMI playback device.
 
@@ -153,7 +162,7 @@ Example with simulated device information and an independent HDMI playback devic
 
 **Jack check** lists compatible connected outputs separately from the roles Windows reports. Open **Speaker** to see the selected jack. Shared surround jacks qualify when assigned to playback or when still connected after CoilFlip switched them to input.
 
-The desktop app needs a bidirectional external analog jack, compatible Realtek HD Audio driver controls and a stereo 48 kHz recording path. Automatic selection requires plug detection. CoilFlip verifies which recording converter starts and checks the path during capture. A busy or ambiguous path can stop a test. Use a separate playback device for **Music test**.
+The desktop app needs a bidirectional external analog jack, compatible Realtek HD Audio driver controls and a stereo 48 kHz recording path. Detecting a new connection requires a plug sensor. See [startup selection](#when-the-plug-is-not-detected) if the sensor cannot confirm the plug. CoilFlip verifies which recording converter starts and checks the path during capture. A busy or ambiguous path can stop a test. Use a separate playback device for **Music test**.
 
 Jack switching works in the local desktop recorder and tests. CoilFlip installs no driver and creates no Windows recording endpoint. The CLI uses Windows recording devices.
 
@@ -173,7 +182,7 @@ Open **Speaker → Jack check** to see which ports the audio driver reports. Thi
 | --- | --- |
 | Green · Output | Check **Speaker** for a compatible analog input first. If the manufacturer’s audio console offers **Line In** for this exact jack, select it there and refresh. Otherwise use the physical Line In, usually light blue. |
 | Green or blue · Line In | Select the active row, click **Use Line In** (**Use input** in the preview), choose a channel and run the **5 s test**. |
-| Manual selection | Confirm that passive headphones are plugged into that exact green jack, then follow the [manual check](#when-the-plug-is-not-detected). |
+| Check connection | Confirm that passive headphones are plugged into that exact green jack, then follow the [manual check](#when-the-plug-is-not-detected). |
 | Unknown color or plug unknown | The driver does not report this information. Check the physical label and the manufacturer’s manual. |
 | Shared input | The driver maps several jacks to one device. Jack check cannot select an individual socket. |
 

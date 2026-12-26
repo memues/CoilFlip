@@ -99,7 +99,7 @@ public partial class MainWindow : Window
         }
         engine.Failed += ReportFailure;
         line.Failed += ReportFailure;
-        SourceInitialized += (_, _) => { initialized = true; RefreshDevices(); };
+        SourceInitialized += (_, _) => { initialized = true; RefreshDevices(startup: true); };
         StateChanged += (_, _) =>
         {
             if (WindowState == WindowState.Minimized && IsRecording && continuous == null)
@@ -146,8 +146,22 @@ public partial class MainWindow : Window
         return normal.SingleOrDefault(d => d.SelectionId == prior.SelectionId && d.Analog == prior.Analog);
     }
 
+    // A jack already routed to input can be a useful starting choice when the
+    // panel's sense wire is missing. Keep the original endpoint and all its
+    // confirmation requirements. Never infer a plug from the pin direction.
+    internal static Endpoint? StartupJack(IReadOnlyList<Endpoint> direct, JackReport? report)
+    {
+        if (report == null || report.Ports.Any(p => p.CanUse && p.ConfirmedLine)) return null;
+        var candidates = direct.Where(d => d is
+        {
+            OpenDirect: not null, InInputMode: true, PlugNotDetected: true, ManualOnly: true,
+            TemporarySpeaker: false, Analog: null
+        }).Take(2).ToArray();
+        return candidates is [var jack] ? jack : null;
+    }
+
     private void RefreshDevices(bool sourceChanged = false, IReadOnlySet<string>? previouslyConnected = null,
-        IReadOnlyList<Endpoint>? snapshot = null, string? requestedOutput = null)
+        IReadOnlyList<Endpoint>? snapshot = null, string? requestedOutput = null, bool startup = false)
     {
         if (!Idle) return;
         changing = true;
@@ -202,6 +216,8 @@ public partial class MainWindow : Window
                         preferred = jackReport.ConnectedLine(devices, id => id == prior.SelectionId);
                 }
                 var selected = ChooseInput(previous as Endpoint, preferred, devices, direct, previouslyConnected);
+                if (startup && selected == null && problem == null)
+                    selected = StartupJack(direct, jackReport);
                 foreach (var input in direct) Inputs.Items.Add(input);
                 foreach (var input in devices)
                     Inputs.Items.Add(input.SelectionId == selected?.SelectionId ? selected : input);
@@ -219,6 +235,8 @@ public partial class MainWindow : Window
         changing = false;
         UpdateSource(newInput: (previous as Endpoint)?.SelectionId != (Inputs.SelectedItem as Endpoint)?.SelectionId);
         if (problem != null) Note(problem, true);
+        else if (startup && CheckPlug)
+            Note("Auto-selected the jack already in input mode. Check the plug or choose another input from the list. Use passive headphones only.");
     }
 
     private void InputChanged(object sender, SelectionChangedEventArgs e)
@@ -346,9 +364,9 @@ public partial class MainWindow : Window
     private static string DirectHint(Endpoint input) => (input.InInputMode, input.ManualOnly, input.PlugNotDetected) switch
     {
         (true, false, _) => "Input mode · Plug detected. Try the 5 s test to check the signal.",
-        (true, true, _) => "Input mode · Manual selection. Try the 5 s test to check the signal.",
+        (true, true, _) => "Input mode · Check the connection, then try the 5 s test.",
         (false, false, _) => "Plug detected. Recording switches this jack to input and leaves it there.",
-        (false, true, true) => "Manual selection. Recording switches this jack to input and leaves it there.",
+        (false, true, true) => "Check the connection. Recording switches this jack to input and leaves it there.",
         _ => "Plug unknown. Recording switches this jack to input and leaves it there."
     };
 
@@ -674,7 +692,7 @@ public partial class MainWindow : Window
         if (!Idle || requested == null || (test && !LineMode) || !DiscardAllowed()) return;
         if (!Idle || closing || !ReferenceEquals(requested, Inputs.SelectedItem)) return;
         if (CheckPlug && MessageBox.Show(this,
-            $"{requested}\n\nManual selection. Confirm that passive headphones are connected to this exact jack. " +
+            $"{requested}\n\nConfirm that passive headphones are connected to this exact jack. " +
             "Stop playback and use your own sound in a private space. This can pick up nearby sounds. " +
             $"Record from this jack for up to {(test ? 5 : 60)} seconds? " +
             "Press Esc to stop. The jack stays in input mode afterward.",
@@ -1091,6 +1109,7 @@ public partial class MainWindow : Window
     {
         if (closing || !Idle || !LineMode) return;
         var dialog = new JackWindow { Owner = this };
+        if (Inputs.SelectedItem is Endpoint current) dialog.HighlightInput(current.SelectionId);
         if (dialog.ShowDialog() != true) return;
         if (dialog.SelectedInputId is string id) SelectCheckedLineIn(id);
         else if (dialog.SelectedOutputId is string output) SelectCheckedPlayback(output);
@@ -1147,7 +1166,7 @@ public partial class MainWindow : Window
     private void Help(object sender, RoutedEventArgs e) =>
         MessageBox.Show(this,
             "Use your own test audio. Never record or stream other people.\n\n" +
-            "Speaker\nChoose an input in Jack check. Front and rear jacks are listed separately when the driver identifies them. Select mic jacks and ports without plug detection manually. Use a compatible microphone for mic inputs. Never connect a power amplifier output.\n\n" +
+            "Speaker\nCoilFlip prefers a detected jack. At startup it can also select a single green jack already in input mode. Check your connection and change the selection in the list or Jack check. Select mic jacks manually. Never connect a power amplifier output.\n\n" +
             "Built-in speakers\nAudio output records PC playback. To check for nearby sound, stop playback and try the 5 s test on a listed speaker input. The experimental Realtek option temporarily switches the speaker to input. Stop restores playback if the route is unchanged.\n\n" +
             "Realtek external jacks\nA recording or test switches a supported output to input and stops playback there. Use passive headphones only. It stays an input after Stop. A driver reset may restore playback.\n\n" +
             "Unlimited recording\nRecord directly to WAV files, even when minimized. Allow about 346 MB per hour. A new file starts every 6 hours. Press Esc to stop.\n\n" +

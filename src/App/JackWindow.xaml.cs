@@ -53,7 +53,7 @@ public partial class JackWindow : Window
                     ? new(input.Label, "Temporary", "Integrated", "#87EDDA", "Speaker pickup",
                         "Experimental", true, input.SelectionId)
                     : new(input.Label, "Realtek", "Switchable", "#87EDDA", input.InInputMode ? "Input mode" : "Output → Input",
-                        input.PlugNotDetected ? "Manual selection" : input.ManualOnly ? "Plug unknown" : "Plug detected",
+                        input.PlugNotDetected ? "Check connection" : input.ManualOnly ? "Plug unknown" : "Plug detected",
                         true, input.SelectionId, ConfirmConnection: input.PlugNotDetected));
             if (devices.Any(d => d.TemporarySpeaker))
                 SpeakerNote.Text = "A temporary Realtek input path is available. Stop PC playback and try the 5 s test. The wiring may still block pickup.";
@@ -62,7 +62,7 @@ public partial class JackWindow : Window
                 devices.All(d => d.PlugNotDetected) ? "Choose the green jack you connected, then select Use input." :
                 "Switchable outputs change direction when you start a recording or test.";
             if (devices.Count > 0 && devices.All(d => d.PlugNotDetected))
-                Summary.Text = "Manual selection requires you to confirm the physical connection before recording.";
+                Summary.Text = "Check that the selected jack matches your plug. You can choose a different jack below.";
             RealtekNote.Visibility = Visibility.Visible;
         }
         rows.AddRange(report.Ports);
@@ -72,6 +72,13 @@ public partial class JackWindow : Window
         EmptyState.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Details.ScrollToTop();
         UpdateSelection();
+    }
+
+    internal void HighlightInput(string selectionId)
+    {
+        var matches = Ports.Items.OfType<JackRow>().Where(row => CanSelect(row) && row.InputId == selectionId).Take(2).ToArray();
+        Ports.SelectedItem = matches is [var current] ? current : null;
+        if (Ports.SelectedItem != null) Ports.ScrollIntoView(Ports.SelectedItem);
     }
 
     private static bool CanSelect(JackRow? port) =>

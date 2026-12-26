@@ -30,7 +30,7 @@ internal static class Program
             Console.WriteLine("Read-only analog scan (no capture) · " + scan.Status);
             foreach (var input in scan.Devices.Where(d => !d.TemporarySpeaker))
                 Console.WriteLine($"{input.Label} · {(input.InInputMode ? "Input mode" : "Output → Input")} · " +
-                    (input.ManualOnly ? "Manual selection" : "Plug detected"));
+                    (input.PlugNotDetected ? "Check connection" : input.ManualOnly ? "Plug unknown" : "Plug detected"));
             if (Environment.Is64BitProcess)
             {
                 using var codec = new RealtekCodec();
@@ -174,6 +174,7 @@ internal static class Program
                 CheckGreenDefault(args);
                 CheckRealtekDefault();
                 CheckAnalogSelection();
+                CheckStartupJack(args);
                 CheckPanelAndSpeakerChoices(args);
                 Element<RadioButton>("Vibration").IsChecked = true;
                 Check(Element<ComboBox>("Inputs").SelectedIndex < 0 && !ButtonOf("Record").IsEnabled,
@@ -307,6 +308,77 @@ internal static class Program
         window = original;
     }
 
+    private static void CheckStartupJack(string[] args)
+    {
+        var original = window;
+        int opens = 0;
+        IDirectLine UnexpectedOpen()
+        {
+            opens++;
+            throw new InvalidOperationException("Choosing an input must not access audio.");
+        }
+        var front = new Endpoint("front/check-plug", "Front green · Realtek ALC897", false)
+        {
+            OpenDirect = UnexpectedOpen, InInputMode = true, PlugNotDetected = true, ManualOnly = true
+        };
+        var rear = front with { Id = "rear/check-plug", Label = "Rear green · Realtek ALC897", InInputMode = false };
+        var sensed = rear with { Id = "rear", ManualOnly = false, PlugNotDetected = false };
+        var report = JackInspector.Report([]);
+        Endpoint[] direct = [rear, front];
+        window = new MainWindow(() => report, () => [], LineInput.Describe, () => direct);
+        new WindowInteropHelper(window).EnsureHandle();
+        var box = Element<ComboBox>("Inputs");
+        Check(Equals(box.SelectedItem, front) && box.IsEnabled && box.Items.Count == 2 &&
+            ButtonOf("Record").IsEnabled && ButtonOf("Pause").IsEnabled && !ButtonOf("Stop").IsEnabled &&
+            Element<TextBlock>("Message").Text.Contains("Auto-selected") && opens == 0,
+            "startup selects the sole green input regardless of list order, without capture");
+        Check(!ButtonOf("BroadcastButton").IsEnabled && !ButtonOf("Music").IsEnabled &&
+            Element<CheckBox>("Unlimited").Visibility == Visibility.Collapsed &&
+            box.SelectedItem is Endpoint { PlugNotDetected: true, ManualOnly: true },
+            "preselection preserves the confirmation and local recording limits");
+        if (args.Length == 1)
+        {
+            AnonymizeOutput();
+            Render(Path.Combine(args[0], "startup.png"));
+        }
+        var dialog = new JackWindow(() => report, () => (direct, ""));
+        new WindowInteropHelper(dialog).EnsureHandle();
+        dialog.HighlightInput(front.SelectionId);
+        Check(dialog.Ports.SelectedIndex == 1 && dialog.UseLineIn.IsEnabled, "Jack check mirrors the selected input by ID");
+        dialog.HighlightInput("removed");
+        Check(dialog.Ports.SelectedIndex < 0 && !dialog.UseLineIn.IsEnabled, "stale choice never highlights a different jack");
+        dialog.Close();
+        box.SelectedItem = rear;
+        Click("Refresh");
+        window.RefreshConnectedInputs();
+        Check(Equals(box.SelectedItem, rear) && opens == 0, "changing the startup choice survives manual and automatic refresh");
+        direct = [front];
+        window.RefreshConnectedInputs();
+        Click("Refresh");
+        Check(box.SelectedIndex < 0 && !ButtonOf("Record").IsEnabled,
+            "startup suggestion cannot substitute for a removed manual choice");
+        window.Close();
+        Check(MainWindow.StartupJack([rear, front with { TemporarySpeaker = true }], report) == null &&
+            MainWindow.StartupJack([front, rear with { InInputMode = true }], report) == null &&
+            MainWindow.StartupJack([rear], report) == null && MainWindow.StartupJack([front], null) == null,
+            "ambiguous, built-in, output-only and unverifiable startup candidates stay unselected");
+        direct = [front, sensed];
+        window = new MainWindow(() => report, () => [], LineInput.Describe, () => direct);
+        new WindowInteropHelper(window).EnsureHandle();
+        Check(Equals(Element<ComboBox>("Inputs").SelectedItem, sensed), "detected jack wins over an unconfirmed input");
+        window.Close();
+        var line = new Endpoint("verified", "Line In", false);
+        report = JackInspector.Report(JackInspector.Rows("Line In", line.Id, NAudio.CoreAudioApi.DeviceState.Active,
+            [new JackInfo(0x00ff00, 1, 1, 0, 0, true, true)]));
+        window = new MainWindow(() => report, () => [line], _ => ("Stereo", 2), () => [front]);
+        new WindowInteropHelper(window).EnsureHandle();
+        Check(Element<ComboBox>("Inputs").SelectedItem is Endpoint { Id: "verified", RequireGreen: true } &&
+            MainWindow.StartupJack([front], report) == null && opens == 0,
+            "verified Windows line wins over an unconfirmed input");
+        window.Close();
+        window = original;
+    }
+
     private static void CheckPanelAndSpeakerChoices(string[] args)
     {
         var original = window;
@@ -388,22 +460,22 @@ internal static class Program
             !ButtonOf("Compare").IsEnabled && !ButtonOf("Music").IsEnabled && !ButtonOf("BroadcastButton").IsEnabled &&
             !ButtonOf("ReduceButton").IsEnabled && Element<CheckBox>("Unlimited").Visibility == Visibility.Collapsed,
             "confirmed jack selection offers bounded recording and a 5 s test only");
-        Check(Element<TextBlock>("InputHint").Text.StartsWith("Manual selection"), "unconfirmed output offers manual switching");
+        Check(Element<TextBlock>("InputHint").Text.StartsWith("Check the connection"), "unconfirmed output offers manual switching");
         var switched = manualFront with { InInputMode = true };
         Check(!MainWindow.SameJackStates(direct, [switched, direct[1]]) &&
             MainWindow.SameJackStates(direct, [manualFront with { }, direct[1]]),
             "polling catches direction changes on the same jack");
         direct[0] = switched;
         window.RefreshConnectedInputs();
-        Check(Equals(box.SelectedItem, switched) && Element<TextBlock>("InputHint").Text.StartsWith("Input mode · Manual selection")
+        Check(Equals(box.SelectedItem, switched) && Element<TextBlock>("InputHint").Text.StartsWith("Input mode · Check")
             && !ButtonOf("Stop").IsEnabled, "input mode preserves manual selection without claiming plug presence");
         var check = new JackWindow(() => report, () => (direct, ""));
         new WindowInteropHelper(check).EnsureHandle();
         Check(check.Ports.Items.Count == 2 && check.RealtekNote.Text.Contains("Input mode") &&
-            check.Ports.Items[0] is JackRow { Role: "Input mode", Status: "Manual selection" } &&
-            check.Ports.Items[1] is JackRow { Role: "Output → Input", Status: "Manual selection" } &&
+            check.Ports.Items[0] is JackRow { Role: "Input mode", Status: "Check connection" } &&
+            check.Ports.Items[1] is JackRow { Role: "Output → Input", Status: "Check connection" } &&
             !check.UseLineIn.IsEnabled, "manual rows distinguish input mode and a switchable output");
-        check.Ports.SelectedIndex = 0;
+        check.HighlightInput(switched.SelectionId);
         Check(check.UseLineIn.IsEnabled && check.SelectionHint.Text.Contains("confirmation"),
             "manual jack check explains confirmation");
         if (args.Length == 1) RenderDialog(check, args[0], "check-plug");
