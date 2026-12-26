@@ -1,14 +1,12 @@
 # CoilFlip
 
-**1.7 Preview 5 (local build)** preselects a recording input at startup when it can identify one. You can change it in the **Speaker** drop-down or **Jack check**. It also rejects conflicting digital connector information on Line In devices. The public downloads below are for Preview 2.
-
-**[1.7 Preview 2](https://github.com/memues/CoilFlip/releases/tag/v1.7.0-preview.2)** lets you [check the front headphone jack manually](#when-the-plug-is-not-detected) when Realtek reports an empty socket.
+**[1.7 Preview 5](https://github.com/memues/CoilFlip/releases/tag/v1.7.0-preview.5)** preselects a recording input at startup when it can identify one. Change the choice in the **Speaker** drop-down or **Jack check**. [See how it handles an unconfirmed front-panel plug](#when-the-plug-is-not-detected).
 
 The government level hackers had this ability long time ago. Now It's publicly shared by me. You can record from headphones and speakers thats plugged into analog input or output without needing to a microphone.
 
 **Record a melody through a pair of wired headphones, without a separate microphone.** CoilFlip is a Windows app that records the tiny voltage a passive headphone or speaker driver generates when sound moves its diaphragm. Even a switchable output needs a physical path back to an analog input.
 
-[Download 1.7 Preview 2 for Windows x64](https://github.com/memues/CoilFlip/releases/download/v1.7.0-preview.2/CoilFlip-v1.7.0-preview.2-win-x64.zip) · [Stable 1.6.1](https://github.com/memues/CoilFlip/releases/tag/v1.6.1) · [Hear both WAV files](#compare-the-melody-and-the-recording) · [Check Realtek support](#realtek-compatibility) · [Try it](#try-it-in-five-steps) · [Patreon](https://www.patreon.com/gargamelus)
+[Download 1.7 Preview 5 for Windows x64](https://github.com/memues/CoilFlip/releases/download/v1.7.0-preview.5/CoilFlip-v1.7.0-preview.5-win-x64.zip) · [Stable 1.6.1](https://github.com/memues/CoilFlip/releases/tag/v1.6.1) · [Hear both WAV files](#compare-the-melody-and-the-recording) · [Check Realtek support](#realtek-compatibility) · [Try it](#try-it-in-five-steps) · [Patreon](https://www.patreon.com/gargamelus)
 
 ![Waveforms from the two WAV files. The detector matched 13 of 16 notes in the earpiece recording, missing notes 1, 5 and 16.](docs/melody.svg)
 
@@ -18,7 +16,7 @@ A TV played an eight-second tune a few centimetres from the right earpiece. Only
 
 The Windows desktop app, CLI, audio library and tests on this branch are available under the [MIT License](LICENSE). [Build from source](#build-from-source) · [Code signing policy](CODE_SIGNING.md) · [Privacy](PRIVACY.md)
 
-**[1.7.0-preview.2](https://github.com/memues/CoilFlip/releases/tag/v1.7.0-preview.2)** includes the new manual jack check, analog inputs and an experimental laptop speaker check. It uses your existing Windows and Realtek audio drivers. There is no driver installer or administrator prompt. Both EXEs are unsigned and Windows SmartScreen may show a warning. [Check the ZIP checksum](https://github.com/memues/CoilFlip/releases/download/v1.7.0-preview.2/SHA256SUMS.txt) or [build from source](#build-from-source).
+**[1.7.0-preview.5](https://github.com/memues/CoilFlip/releases/tag/v1.7.0-preview.5)** shows the jack direction separately from plug detection and rejects conflicting digital labels on analog Line In devices. It uses your existing Windows and Realtek audio drivers. There is no driver installer or administrator prompt. Both EXEs are unsigned and Windows SmartScreen may show a warning. [Check the ZIP checksum](https://github.com/memues/CoilFlip/releases/download/v1.7.0-preview.5/SHA256SUMS.txt) or [build from source](#build-from-source).
 
 The stable [1.6.1 release](https://github.com/memues/CoilFlip/releases/tag/v1.6.1) retains its [original terms](https://github.com/memues/CoilFlip/blob/v1.6.1/TERMS.md) and [earlier controls](https://github.com/memues/CoilFlip/blob/v1.6.1/README.md).
 
@@ -293,6 +291,8 @@ try {
 Audio stays local unless you start streaming. The receiver can retain audio. Users who can inspect FFmpeg’s command line may see the URL, key or passphrase. Plain RTMP and SRT without a passphrase transmit unencrypted audio. Local tests decoded RTMP, SRT and encrypted SRT. An untrusted RTMPS certificate was rejected. A trusted remote RTMPS receiver was not tested. A short SRT test lost about 0.35 seconds at shutdown. Leave a short silence before stopping.
 
 ## Simulated audio devices
+
+[Download the Preview 5 simulation results (CSV)](https://github.com/memues/CoilFlip/releases/download/v1.7.0-preview.5/CoilFlip-v1.7.0-preview.5-simulation.csv). Each row shows a synthetic case, the expected result and the actual result.
 
 The [test suite](#build-from-source) runs offline with synthetic Windows endpoints, simulated HD Audio registers and generated audio buffers. It never opens a microphone, a playback device or a physical driver stream in simulation mode. A pass means the observed outcome matched the expectation. For example, an output-only socket should be rejected.
 
