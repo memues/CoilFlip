@@ -36,6 +36,7 @@ public static class LineSignalTests
         var sustained = Trial(0.001, 0.01);
         string first = LineSignal.Report(sustained);
         Check(LineSignal.Report([.. sustained, float.NaN, 1.0f]) == first, "ignore data after five seconds");
+        CheckTrialPair(unstable, malformed);
         CheckRecommendations();
 
         float[] dry = [-0.95f, 0, 0.002f, 1.1f, float.NaN, float.PositiveInfinity];
@@ -73,6 +74,46 @@ public static class LineSignalTests
         double balance = Rms(both[..(Rate / 2)]) / Rms(both[(Rate / 2)..]);
         Check(balance is > 9.99 and < 10.01, "global gain preserves level changes");
         Console.WriteLine("PASS   line-input level check, hum, clipping, weak signals and bounded gain");
+    }
+
+    private static void CheckTrialPair(float[] unstable, float[] malformed)
+    {
+        var silent = new float[5 * Rate];
+        Throws<ArgumentNullException>(() => LineSignal.CompareTrial(null!, silent));
+        Throws<ArgumentNullException>(() => LineSignal.CompareTrial(silent, null!));
+        Throws<ArgumentException>(() => LineSignal.CompareTrial(silent[..^1], silent));
+        Throws<ArgumentException>(() => LineSignal.CompareTrial(silent, [.. silent, 0f]));
+
+        static void Pair(float[] left, float[] right, int expected, bool passed, string diagnostic)
+        {
+            var result = LineSignal.CompareTrial(left, right);
+            string text = result.Summary;
+            Check(result.Channel == expected && result.Passed == passed &&
+                text.StartsWith("Passed", StringComparison.Ordinal) == passed &&
+                text.Contains(expected == 0 ? "Left" : "Right") && text.Contains(diagnostic) &&
+                text.Contains("dBFS") && text.Count(c => c == '→') == 2 && text.Length <= 110 &&
+                !text.Contains('\n'), text);
+        }
+
+        var quietRise = Trial(0, 0.0001);
+        var original = (float[])quietRise.Clone();
+        var loudFlat = Trial(0.1, 0.1);
+        Pair(loudFlat, quietRise, 1, true, "L −23.0→−23.0 flat · R ≤−120→−83.0 clear rise");
+        Pair(quietRise, Trial(0.01, 0.1), 0, true, "clear rise");
+        Pair(quietRise, quietRise, 0, true, "clear rise");
+        Pair(loudFlat, Trial(0, 0.00001), 1, false, "too weak");
+        Pair(Trial(0.001, 0.002), loudFlat, 0, false, "small rise");
+        Pair(silent, loudFlat, 1, false, "Check the plug");
+        Pair(silent, silent, 0, false, "silent");
+        Pair(unstable, loudFlat, 1, false, "unstable");
+        Pair(malformed, quietRise, 1, true, "invalid");
+        Pair(Trial(0, 1.2), silent, 1, false, "clipping");
+        Pair(Trial(0, 0.1, 60), quietRise, 1, true, "mains hum");
+        var noisy = Trial(0, 0.1);
+        Trial(0.0001, 0, 50).AsSpan(0, 2 * Rate).CopyTo(noisy);
+        Pair(loudFlat, noisy, 0, false, "mains hum");
+        Check(quietRise.SequenceEqual(original), "five-second comparison leaves audio unchanged");
+        Console.WriteLine("PASS   independent five-second channel levels, relative rise and artifact rejection");
     }
 
     private static void CheckRecommendations()

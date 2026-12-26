@@ -8,6 +8,7 @@ internal sealed record RealtekJack(RealtekFilter Filter, uint Address, uint Grou
     bool ManualOnly = false, bool FixedSpeaker = false)
 {
     internal bool PlugNotDetected { get; private init; }
+    internal bool CanBoost => PlugNotDetected && !FixedSpeaker && ((Config >> 12) & 0xfff) == 0x214;
 
     // Some case harnesses carry audio but leave the sense line open even though
     // the codec advertises a presence sensor. Only the exact zero reading on a
@@ -84,7 +85,8 @@ internal sealed record RealtekJack(RealtekFilter Filter, uint Address, uint Grou
         if (PlugNotDetected)
             return new(id + "/check-plug", label, false)
             {
-                ManualOnly = true, PlugNotDetected = true, OpenDirect = () => new AnalogCapture(this)
+                ManualOnly = true, PlugNotDetected = true, OpenDirect = () => new AnalogCapture(this),
+                OpenBoosted = CanBoost ? () => new AnalogCapture(this, boost: true) : null
             };
         return new(ManualOnly ? id + "/manual" : id, ManualOnly ? label + " · plug unknown" : label, false)
         {
@@ -250,7 +252,7 @@ internal sealed class RealtekCodec : IHdaControl, IDisposable
     }
 }
 
-internal sealed class AnalogCapture(RealtekJack jack) : IDirectLine
+internal sealed class AnalogCapture(RealtekJack jack, bool boost = false) : IDirectLine
 {
     private readonly WaveRtLine stream = new();
     private readonly Stopwatch clock = new();
@@ -268,7 +270,7 @@ internal sealed class AnalogCapture(RealtekJack jack) : IDirectLine
             throw new InvalidOperationException("The selected Realtek device changed. Refresh the inputs.");
         if (jack.FixedSpeaker && !AnalogJacks.MatchesSpeaker(jack.Filter, JackInspector.Scan().Speakers))
             throw new InvalidOperationException("The integrated speaker endpoint changed. Run Jack check again.");
-        routing = new RealtekRouting(codec, layout, jack);
+        routing = new RealtekRouting(codec, layout, jack, boost);
         routing.Prepare();
         stream.Prepare(jack.Filter.Path);
         if (stream.State() != 0) throw new InvalidOperationException("The Realtek recording stream is busy.");

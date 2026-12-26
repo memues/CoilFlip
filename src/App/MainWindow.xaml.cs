@@ -29,6 +29,9 @@ public partial class MainWindow : Window
     private bool HasAnalogJacks => LineMode && Inputs.Items.OfType<Endpoint>().Any(input => input.OpenDirect != null);
     private JackReport? jackReport;
     private bool lineTake, lineCheck, secondPhase;
+    private StereoTrial? stereoTrial;
+    private string? resultWarning;
+    private bool keepFailure;
     private ContinuousWav? continuous;
     private int lineChannels;
     private int SelectedChannel => lineChannels == 1 ? 0 : LineChannel.SelectedIndex - 1;
@@ -233,8 +236,9 @@ public partial class MainWindow : Window
         else if (previous != null && Inputs.Items.Contains(previous)) Inputs.SelectedItem = previous;
         else if (!Physical && !LineMode && Inputs.Items.Count > 0) Inputs.SelectedIndex = 0;
         changing = false;
-        UpdateSource(newInput: (previous as Endpoint)?.SelectionId != (Inputs.SelectedItem as Endpoint)?.SelectionId);
-        if (problem != null) Note(problem, true);
+        UpdateSource(newInput: (previous as Endpoint)?.SelectionId != (Inputs.SelectedItem as Endpoint)?.SelectionId,
+            automatic: previouslyConnected != null);
+        if (problem != null && !keepFailure && take == null) Note(problem, true);
         else if (startup && CheckPlug)
             Note("Auto-selected the jack already in input mode. Check the plug or choose another input from the list. Use passive headphones only.");
     }
@@ -270,8 +274,9 @@ public partial class MainWindow : Window
             "10-second test. No audio is saved.";
     }
 
-    private void UpdateSource(bool newInput = false)
+    private void UpdateSource(bool newInput = false, bool automatic = false)
     {
+        if (!automatic) keepFailure = false;
         PortHint.Visibility = (Physical || LineMode) && Inputs.SelectedIndex < 0 ? Visibility.Visible : Visibility.Collapsed;
         PortHint.Text = LineMode ? (Inputs.Items.Count > 0 ? "Choose a recording input" : "No active input found") : "Select the Pico port";
         if (LineMode)
@@ -312,7 +317,7 @@ public partial class MainWindow : Window
                 catch (Exception ex) { InputHint.Text = ex.Message; }
             }
             ConfigureChannels(channels);
-            if (newInput && LocalOnly) LineChannel.SelectedIndex = 0;
+            if (newInput) LineChannel.SelectedIndex = 0;
             if (DirectSelected)
             {
                 if (!CanPlay(Speakers.SelectedItem as Endpoint))
@@ -336,7 +341,7 @@ public partial class MainWindow : Window
                 catch (Exception ex) { InputHint.Text = ex.Message; }
             }
         }
-        if (take == null)
+        if (take == null && !keepFailure)
         {
             Selection.Text = Physical ? "4 kHz   /   12-bit ADC   /   60 s" :
                 UnlimitedMode ? "48 kHz   /   Mono   /   Unlimited" :
@@ -513,6 +518,10 @@ public partial class MainWindow : Window
 
     private void Forget()
     {
+        stereoTrial?.Dispose();
+        stereoTrial = null;
+        resultWarning = null;
+        keepFailure = false;
         take?.Dispose();
         take = null;
         lineTake = lineCheck = secondPhase = false;
@@ -610,6 +619,7 @@ public partial class MainWindow : Window
         state = State.Idle;
         Forget();
         StatusView("Could not open recording", "#FFC773");
+        keepFailure = true;
         Note(ex.Message, true);
         Enable();
     }
@@ -691,20 +701,8 @@ public partial class MainWindow : Window
         var requested = Inputs.SelectedItem;
         if (!Idle || requested == null || (test && !LineMode) || !DiscardAllowed()) return;
         if (!Idle || closing || !ReferenceEquals(requested, Inputs.SelectedItem)) return;
-        if (CheckPlug && MessageBox.Show(this,
-            $"{requested}\n\nConfirm that passive headphones are connected to this exact jack. " +
-            "Stop playback and use your own sound in a private space. This can pick up nearby sounds. " +
-            $"Record from this jack for up to {(test ? 5 : 60)} seconds? " +
-            "Press Esc to stop. The jack stays in input mode afterward.",
-            "Check headphone connection", MessageBoxButton.OKCancel, MessageBoxImage.Warning,
-            MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
-        if (SpeakerTest && MessageBox.Show(this,
-            $"Use the built-in speaker as a temporary input for up to {(test ? 5 : 60)} seconds?\n\n" +
-            "Stop PC playback first. This test can pick up nearby sounds. Use your own audio in a private space. " +
-            "The speaker will be unavailable for playback during capture. Press Esc to stop and restore it. " +
-            "If the driver interrupts restoration, restart the audio device.",
-            "Experimental speaker pickup", MessageBoxButton.OKCancel, MessageBoxImage.Warning,
-            MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        bool boost = false;
+        if (LimitedCapture && !CapturePrompt.Confirm(this, (Endpoint)requested, test, out boost)) return;
         if (!Idle || closing || !ReferenceEquals(requested, Inputs.SelectedItem)) return;
         double strength = Strength.Value;
         Forget();
@@ -720,6 +718,7 @@ public partial class MainWindow : Window
                 lineCheck = test;
                 filePrefix = test ? "coilflip-input-test" : SpeakerTest ? "coilflip-speaker" : "coilflip-input";
                 var input = (Endpoint)Inputs.SelectedItem;
+                if (boost && input.OpenBoosted != null) input = input with { OpenDirect = input.OpenBoosted };
                 sourceName = input.Label + " · " + (lineChannels == 1 ? "Mono" : LineInput.ChannelName(SelectedChannel));
                 StartLine(input);
             }
@@ -752,7 +751,7 @@ public partial class MainWindow : Window
             sourceName + " · Press Esc to stop recording.");
         Selection.Text = lineCheck ? "2 s of silence   /   3 s of humming" : "Last 10 s   /   Up to 60 s";
         Enable();
-        line.Start(input, block =>
+        void Receive(float[] block)
         {
             int room = limit - target.Count;
             if (room <= 0) return;
@@ -764,7 +763,13 @@ public partial class MainWindow : Window
                 {
                     if (ReferenceEquals(target, take) && state == State.Recording) EndRecording();
                 });
-        }, SelectedChannel);
+        }
+        if (lineCheck && SelectedChannel == LineInput.AutoChannel && lineChannels >= 2)
+        {
+            stereoTrial = new StereoTrial(Receive);
+            line.StartPair(input, stereoTrial.Left, stereoTrial.Right);
+        }
+        else line.Start(input, Receive, SelectedChannel);
         timer.Start();
     }
 
@@ -885,21 +890,44 @@ public partial class MainWindow : Window
         if (closing) return;
         try
         {
+            (bool Passed, string Summary)? comparison = null;
+            if (stereoTrial is { } trial)
+            {
+                stereoTrial = null;
+                using (trial)
+                {
+                    if (reason == null && trial.Finish() is { } result)
+                    {
+                        take!.Dispose();
+                        take = new Take(5);
+                        take.Append(result.Samples);
+                        meter = new Meter();
+                        meter.Push(result.Samples);
+                        comparison = (result.Passed, result.Summary);
+                        string side = LineInput.ChannelName(result.Channel);
+                        sourceName = ((Endpoint)Inputs.SelectedItem).Label + " · " + side;
+                        // Remember an actual response for the next local recording.
+                        // The user can still choose Auto or a fixed channel.
+                        if (result.Passed) LineChannel.SelectedIndex = result.Channel + 1;
+                    }
+                }
+            }
             if (take == null || take.Count == 0)
             {
                 Forget();
                 state = State.Idle;
                 StatusView("No recording", "#FFC773");
+                keepFailure = true;
                 Note(reason ?? "No data received. Check the device and try again.", true);
                 Enable();
                 return;
             }
-            FinalizeTake(reason, false);
+            FinalizeTake(reason, false, comparison);
         }
         catch (Exception ex) { Failure(ex); }
     }
 
-    private void FinalizeTake(string? reason, bool example)
+    private void FinalizeTake(string? reason, bool example, (bool Passed, string Summary)? comparison = null)
     {
         take!.Seal();
         var s = meter.Snapshot();
@@ -910,16 +938,35 @@ public partial class MainWindow : Window
         Wave.Display(take.Envelope(2500), sec, false);
         state = State.Idle;
         SelectRange(0, 1);
-        StatusView(example ? "Sample recording" : "Recording ready");
+        resultWarning = reason == null ? null : "Recording stopped";
         if (reason != null) Note(reason + " The portion already recorded is available.", true);
         else if (lineCheck)
         {
-            if (take.Count < 5 * Sound.Rate) Note("The test ended early. A comparison requires 5 seconds of audio.", true);
-            else Note(LineSignal.Report(take.Read(0, 5 * Sound.Rate)));
+            if (take.Count < 5 * Sound.Rate)
+            {
+                resultWarning = "Test stopped";
+                Note("The test ended early. A comparison requires 5 seconds of audio.", true);
+            }
+            else if (comparison is { } test)
+            {
+                if (!test.Passed) resultWarning = "No clear response";
+                Note(test.Summary + (test.Passed ? " · Channel selected" :
+                    DirectSelected ? " · Check wiring or try Line In." : " · Check the plug and retry."), !test.Passed);
+            }
+            else
+            {
+                string report = LineSignal.Report(take.Read(0, 5 * Sound.Rate), out bool passed);
+                if (!passed) resultWarning = "No clear response";
+                Note(report, resultWarning != null);
+            }
         }
         else if (lineTake)
         {
-            if (s.Peak <= 0) Note("The input is silent. Check the connection and the selected channel.", true);
+            if (s.Peak <= 0 || LineSignal.Analyze(take.Read(0, take.Count)).Level <= -120)
+            {
+                resultWarning = "No signal";
+                Note("No changing signal reached this input. Check the jack and channel, then run the 5 s test.", true);
+            }
             else if (s.Clipped > 0) Note("Input reached full scale. The signal may be clipped.", true);
             else if (Gain.Value == Gain.Maximum)
                 Note("Gain is at maximum. Start with low speaker volume. Lower the gain to reduce background noise in playback and WAV export.");
@@ -944,8 +991,15 @@ public partial class MainWindow : Window
         else if (s.Clipped > 0) Note("Some samples reached full scale. Lower the source volume and record again.", true);
         else if (example) Note("This is a synthetic sample. Drag across the waveform to select a range, adjust noise reduction and press Play.");
         else Note("Recording complete. Drag across the waveform to select a section, then play or save it.");
+        ShowTakeStatus();
         Wave.ToolTip = sourceName + " · Peak " + Db.Text;
         Enable();
+    }
+
+    private void ShowTakeStatus()
+    {
+        if (resultWarning != null) StatusView(resultWarning, "#FFC773");
+        else StatusView(filePrefix == "coilflip-sample" ? "Sample recording" : "Recording ready");
     }
 
     private void SelectFull(object sender, RoutedEventArgs e) => Wave.All();
@@ -1066,7 +1120,7 @@ public partial class MainWindow : Window
             Wave.Move(-1);
             Level(maxPeak);
             ClockText.Text = Sound.Clock(source.Count / (double)Sound.Rate);
-            StatusView(filePrefix == "coilflip-sample" ? "Sample recording" : "Recording ready");
+            ShowTakeStatus();
             Enable();
         }
     }

@@ -177,6 +177,7 @@ internal static class Program
                 CheckRealtekDefault();
                 CheckAnalogSelection();
                 CheckStartupJack(args);
+                RecordingFlowTests.Run();
                 CheckPanelAndSpeakerChoices(args);
                 Element<RadioButton>("Vibration").IsChecked = true;
                 Check(Element<ComboBox>("Inputs").SelectedIndex < 0 && !ButtonOf("Record").IsEnabled,

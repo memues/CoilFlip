@@ -66,10 +66,10 @@ internal static class RealtekRoutingTests
             0, 1, Pin, PinConfig, AnalogJacks.NeedsManualSelection(PinConfig, PinCaps),
             AnalogJacks.SpeakerCandidate(Pin, PinConfig, PinCaps));
 
-        public RealtekRouting Routing(RealtekJack? jack = null)
+        public RealtekRouting Routing(RealtekJack? jack = null, bool boost = false)
         {
             var route = new AnalogRoute(Adc, Stage, Gain, selector, [0x1a, Pin, 0x18]);
-            return new(this, new RealtekLayout([Other, Adc], [route], [Pin]) { PlaybackConverters = [2] }, jack ?? Jack());
+            return new(this, new RealtekLayout([Other, Adc], [route], [Pin]) { PlaybackConverters = [2] }, jack ?? Jack(), boost);
         }
     }
 
@@ -137,6 +137,12 @@ internal static class RealtekRoutingTests
 
     private static void UnconfirmedHeadphones()
     {
+        Check(RealtekRouting.HeadphoneGain(0x80023f17, 23) == 55 &&
+              RealtekRouting.HeadphoneGain(0x80022717, 23) == 39 &&
+              RealtekRouting.HeadphoneGain(0x80023f16, 23) == 23 &&
+              RealtekRouting.HeadphoneGain(uint.MaxValue, 23) == 23,
+              "headphone preamp respects HDA step size, hardware limits and invalid caps");
+        foreach (bool boost in new[] { false, true })
         foreach (var (config, caps, control) in new[] { (0x02214020u, 0x1373eu, 0xc0u), (0x01014010u, 0x1003eu, 0x40u) })
         {
             var h = new Registers(false) { PinConfig = config, PinCaps = caps, Sense = 0, Control = control };
@@ -147,7 +153,8 @@ internal static class RealtekRoutingTests
             Check(!normal.Available(h) && jack.Available(h) && jack.Endpoint().Id != normal.Endpoint().Id &&
                 jack.Endpoint() is { ManualOnly: true, PlugNotDetected: true, LocalOnly: true },
                 "only an explicit, separate manual selection can use a jack with no plug reported");
-            var route = h.Routing(jack);
+            Check((jack.Endpoint().OpenBoosted != null) == (config == 0x02214020), "boost offered only on headphone pin");
+            var route = h.Routing(jack, boost);
             h.PlaybackTag = 0x10;
             Reject(route.Prepare, "manual test during playback");
             h.PlaybackTag = 0;
@@ -164,6 +171,8 @@ internal static class RealtekRoutingTests
             h.Tag = 0x30;
             route.Select();
             route.Verify();
+            Check(h.Level == (boost && config == 0x02214020 ? 0x2fu : Gain),
+                "only the confirmed passive headphone role gets extra capture gain");
             h.Sense = uint.MaxValue;
             Reject(route.Verify, "failed sensor read while recording");
             route.Release();

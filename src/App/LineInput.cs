@@ -445,7 +445,7 @@ public sealed class LineInput : IDisposable
                     if (!first && (status & AudioClientBufferFlags.DataDiscontinuity) != 0) discontinuity();
                     first = false;
                     lastPacket = now;
-                    if (silent) { stream.Silence(frames); other?.Silence(frames); }
+                    if (silent) stream.Silence(frames, other);
                     else
                     {
                         stream.Push(bytes.AsSpan(0, length));
@@ -465,7 +465,7 @@ public sealed class LineInput : IDisposable
     internal sealed class ChannelStream
     {
         private readonly WasapiEngine.MonoStream mono;
-        private readonly int stride, width, offset;
+        private readonly int stride, width, offset, silentChunk;
         private byte[] selected = [];
 
         public ChannelStream(WaveFormat source, int channel, Action<float[]> send)
@@ -481,6 +481,7 @@ public sealed class LineInput : IDisposable
             var single = WaveFormat.CreateCustomFormat(format.Encoding, format.SampleRate, 1,
                 checked(format.SampleRate * width), width, format.BitsPerSample);
             mono = new WasapiEngine.MonoStream(single, send);
+            silentChunk = format.SampleRate / 20;
         }
 
         public void Push(ReadOnlySpan<byte> packet)
@@ -494,7 +495,19 @@ public sealed class LineInput : IDisposable
             mono.Push(selected.AsSpan(0, count * width));
         }
 
-        public void Silence(int frames) => mono.Silence(frames);
+        public void Silence(int frames, ChannelStream? other)
+        {
+            // MonoStream splits silence into 50 ms chunks. Pair each left
+            // callback with its right counterpart before sending the next.
+            while (frames > 0)
+            {
+                int n = Math.Min(frames, silentChunk);
+                mono.Silence(n);
+                other?.mono.Silence(n);
+                frames -= n;
+            }
+        }
+
         public void Finish() => mono.Finish();
     }
 

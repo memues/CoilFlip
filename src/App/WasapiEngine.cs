@@ -28,6 +28,7 @@ public sealed record Endpoint(string Id, string Label, bool IsDefault)
         : Id;
     // Desktop-only capability. IDs, endpoint names and CLI arguments cannot grant it.
     internal Func<IDirectLine>? OpenDirect { get; init; }
+    internal Func<IDirectLine>? OpenBoosted { get; init; }
     public override string ToString() => Label;
 }
 

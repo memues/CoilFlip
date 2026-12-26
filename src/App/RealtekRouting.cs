@@ -6,7 +6,7 @@ internal interface IHdaControl : IHdaReader
     void Set(uint node, uint verb, uint payload);
 }
 
-internal sealed class RealtekRouting(IHdaControl h, RealtekLayout layout, RealtekJack jack)
+internal sealed class RealtekRouting(IHdaControl h, RealtekLayout layout, RealtekJack jack, bool boost = false)
 {
     private const uint Mute = 0x80;
     private readonly Dictionary<uint, (uint Gain, uint Selection)> prior = [];
@@ -131,11 +131,27 @@ internal sealed class RealtekRouting(IHdaControl h, RealtekLayout layout, Realte
                     "Realtek changed the selected input. Capture stopped.");
     }
 
+    // Passive headphone drivers can produce less than a single PCM16 step.
+    // Only boost the explicitly confirmed green headphone input, never line
+    // sources or internal speakers. HDA step size is in quarter-dB units.
+    internal static uint HeadphoneGain(uint amp, uint unity)
+    {
+        uint maximum = (amp >> 8) & 127, step = ((amp >> 16) & 127) + 1;
+        if ((amp & 0xff808080u) != 0x80000000u || (amp & 127) != unity || maximum < unity)
+            return unity;
+        return Math.Min(maximum, unity + 24 * 4 / step);
+    }
+
     internal void Select()
     {
         CheckDirection();
         var route = layout.RunningRoute(h, jack.Node, out tag);
         Require(prior.ContainsKey(route.Adc), "Realtek chose an unavailable recording path.");
+        if (boost && jack.CanBoost)
+        {
+            uint amp = h.Parameter((h.Parameter(route.Adc, 9) & 8) != 0 ? route.Adc : jack.Group, 13);
+            route = route with { AdcGain = HeadphoneGain(amp, route.AdcGain) };
+        }
         active = route;
         SetLevel(route.Adc, 0, Mute | route.AdcGain);
         uint index = (uint)route.IndexOf(jack.Node);

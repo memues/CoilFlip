@@ -1,6 +1,6 @@
 # CoilFlip
 
-**[1.7 Preview 5](https://github.com/memues/CoilFlip/releases/tag/v1.7.0-preview.5)** preselects a recording input at startup when it can identify one. Change the choice in the **Speaker** drop-down or **Jack check**. [See how it handles an unconfirmed front-panel plug](#when-the-plug-is-not-detected).
+**[1.7 Preview 5](https://github.com/memues/CoilFlip/releases/tag/v1.7.0-preview.5)** preselects a recording input when it can identify one. The **5 s test** checks both sides separately in **Auto** and selects the side that responded. [Read the test result](#reading-the-5-s-test) · [Check a front-panel plug](#when-the-plug-is-not-detected).
 
 The government level hackers had this ability long time ago. Now It's publicly shared by me. You can record from headphones and speakers thats plugged into analog input or output without needing to a microphone.
 
@@ -34,7 +34,7 @@ Stop playback. Choose **5 s test** and confirm the physical connection. In a pri
 
 The desktop app asks again before each test or local recording (up to 60 seconds). Press **Stop** before unplugging. The jack stays in input mode. A driver reset or reconnect can restore playback. There is no automatic microphone fallback. This mode cannot stream or record indefinitely.
 
-In a two-second level check on an ALC897, the front jack delivered data on both channels while the sensor reported no plug. This verified the recording path. Acoustic pickup through the earpiece still needs a controlled sound test.
+An ALC897 front jack delivered samples on both channels while the sensor reported no plug. A stream can contain only electrical noise, even with a detected plug. Acoustic pickup through the earpiece on that front jack remains unverified.
 
 <details>
 <summary>See startup selection and Jack check with simulated front and rear jacks</summary>
@@ -44,6 +44,18 @@ In a two-second level check on an ALC897, the front jack delivered data on both 
 ![Jack check highlights Front green and offers Rear green as another choice](docs/check-plug.png)
 
 </details>
+
+## Reading the 5 s test
+
+Choose **Auto** for a stereo input. Keep the earpiece still in a quiet room for two seconds. When **Hum now** appears, make a steady sound close to the earpiece for three seconds. The app compares each side with its own background level. Each arrow shows the change from quiet to test in dBFS. A value closer to zero means a stronger signal.
+
+- **Passed** means the level rose clearly. The app selects that side for the next recording. Choose **Auto** again to compare both sides or select a fixed channel yourself. The test does not establish what made the sound.
+- **No clear response** means the recording did not pass. A flat reading can be electrical noise. Check the physical connection, any inline volume control and the selected input. Try a known working passive pair or a dedicated Line In. Avoid powered outputs.
+- **No signal** means a regular recording received silence or a constant value. **No recording** means no samples arrived. Check the error shown below the waveform.
+
+For an unconfirmed green headphone jack, the confirmation window may offer **Try extra input gain**. This optional setting raises hardware gain by up to 24 dB for that take, subject to codec limits. It can amplify noise or cause clipping. CoilFlip attempts to restore the prior gain when the stream closes, provided the driver still owns the same route. The jack stays in input mode.
+
+The test keeps one mono take for **Play** or **Save WAV**. To keep a file, click **Save WAV** before clearing the take or starting another recording.
 
 ## Front panels and laptops
 

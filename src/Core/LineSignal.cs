@@ -25,8 +25,11 @@ public static class LineSignal
     /// Compares the first two quiet seconds with the next three test seconds.
     /// A pass indicates a level increase only. The signal's origin is unknown.
     /// </summary>
-    public static string Report(float[] samples)
+    public static string Report(float[] samples) => Report(samples, out _);
+
+    public static string Report(float[] samples, out bool passed)
     {
+        passed = false;
         ArgumentNullException.ThrowIfNull(samples);
         if (samples.Length < TrialLength)
         {
@@ -35,6 +38,7 @@ public static class LineSignal
         }
 
         var measurement = Measure(samples);
+        passed = measurement.Result == Verdict.Passed;
         string verdict = measurement.Result switch
         {
             Verdict.Invalid => "Inconclusive · Invalid samples",
@@ -53,6 +57,70 @@ public static class LineSignal
         if (measurement.Level > FloorDb && measurement.Baseline > FloorDb)
             levels += $" · Change {(measurement.Rise > 0 ? "+" : "")}{Number(measurement.Rise)} dB";
         return $"{verdict} · {levels}";
+    }
+
+    /// <summary>
+    /// Compares two simultaneous five-second traces. Channel (0 left, 1 right)
+    /// selects the take to review even when neither side passed the level test.
+    /// </summary>
+    public static (int Channel, bool Passed, string Summary) CompareTrial(float[] left, float[] right)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+        if (left.Length != TrialLength) throw new ArgumentException("Expected 5 seconds at 48 kHz.", nameof(left));
+        if (right.Length != TrialLength) throw new ArgumentException("Expected 5 seconds at 48 kHz.", nameof(right));
+
+        static Measurement Read(float[] channel)
+        {
+            var m = Measure(channel);
+            return m.BaselineHum && m.Result is not (Verdict.Invalid or Verdict.Clipping)
+                ? m with { Result = Verdict.Hum } : m;
+        }
+
+        // Compare each side against its own noise floor. Absolute level breaks
+        // ties only. An artifact never wins over a clean, even silent, input.
+        static (int Quality, double Rise, double Level) Rank(Measurement m) => m.Result switch
+        {
+            Verdict.Passed => (5, m.Rise, m.Level),
+            Verdict.Limited or Verdict.Weak => (4, m.Rise, m.Level),
+            Verdict.Flat => (3, m.Rise, m.Level),
+            Verdict.Silent => (2, 0, 0),
+            Verdict.Hum or Verdict.Unstable => (1, 0, 0),
+            Verdict.Clipping => (0, 0, 0),
+            _ => (-1, 0, 0)
+        };
+
+        static string Describe(Measurement m)
+        {
+            string result = m.Result switch
+            {
+                Verdict.Passed => "clear rise",
+                Verdict.Limited => "small rise",
+                Verdict.Weak => "too weak",
+                Verdict.Flat => "flat",
+                Verdict.Silent => "silent",
+                Verdict.Hum => "mains hum",
+                Verdict.Unstable => "unstable",
+                Verdict.Clipping => "clipping",
+                _ => "invalid"
+            };
+            return $"{Db(m.Baseline)}→{Db(m.Level)} {result}";
+        }
+
+        var l = Read(left);
+        var r = Read(right);
+        bool useRight = Rank(r).CompareTo(Rank(l)) > 0;
+        var best = useRight ? r : l;
+        string advice = best.Result switch
+        {
+            Verdict.Passed => "Passed",
+            Verdict.Limited or Verdict.Weak => "Try closer",
+            Verdict.Flat or Verdict.Silent => "Check the plug",
+            _ => "Inconclusive"
+        };
+        string side = useRight ? "Right" : "Left";
+        return (useRight ? 1 : 0, best.Result == Verdict.Passed,
+            $"{advice} · {side} · L {Describe(l)} · R {Describe(r)} (dBFS)");
     }
 
     /// <summary>

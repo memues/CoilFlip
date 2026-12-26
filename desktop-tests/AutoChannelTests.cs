@@ -91,6 +91,9 @@ internal static class AutoChannelTests
             var auto = new AutoPair(output.AddRange);
             var left = new LineInput.ChannelStream(format, 0, auto.Left);
             var right = new LineInput.ChannelStream(format, 1, auto.Right);
+            // One silent WASAPI packet can span several mono callbacks.
+            // Auto must preserve its duration and resume on the sounding side.
+            left.Silence(rate / 10, right);
             for (int i = 0; i < stereo.Length; i += 1482)
             {
                 var packet = MemoryMarshal.AsBytes(stereo.AsSpan(i, Math.Min(1482, stereo.Length - i)));
@@ -100,8 +103,10 @@ internal static class AutoChannelTests
             left.Finish();
             right.Finish();
             auto.Finish();
-            Check(output.Count == Sound.Rate && output.All(float.IsFinite) &&
-                output.Average(x => Math.Abs(x)) is > .005f and < .008f, $"resampling at {rate} Hz");
+            Check(output.Count == Sound.Rate + Sound.Rate / 10 && output.All(float.IsFinite) &&
+                output.Take(Sound.Rate / 20).All(x => x == 0) &&
+                output.Skip(Sound.Rate / 10).Average(x => Math.Abs(x)) is > .005f and < .008f,
+                $"Auto resumes after 100 ms of silence at {rate} Hz");
         }
 
         foreach (int bits in new[] { 8, 16, 24, 32 })

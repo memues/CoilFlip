@@ -1,0 +1,35 @@
+<Window x:Class="OrbitSoundCapture.CapturePrompt" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Width="470" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
+ ShowInTaskbar="False" FocusManager.FocusedElement="{Binding ElementName=Dismiss}"
+ Background="#191932" Foreground="#F3F2FF" FontFamily="Segoe UI" FontSize="14"
+ UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+ <Grid Margin="24,20">
+  <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+   <StackPanel>
+    <TextBlock Name="Heading" FontSize="22" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap"/>
+    <Border Background="#30304F" CornerRadius="10" Padding="14,11" Margin="0,14">
+     <StackPanel>
+      <TextBlock Name="SourceLabel" Foreground="#87EDDA" FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <TextBlock Name="Duration" Foreground="#D9D9F2" FontSize="13" Margin="0,4,0,0" TextWrapping="Wrap"/>
+     </StackPanel>
+    </Border>
+    <TextBlock Name="Connection" TextWrapping="Wrap" LineHeight="20" FontWeight="SemiBold"/>
+    <TextBlock Margin="0,9" TextWrapping="Wrap" LineHeight="20"
+               Text="Stop PC playback first. This input can pick up nearby sounds. Use your own audio in a private space."/>
+    <TextBlock Name="AfterCapture" Foreground="#C8C8E2" TextWrapping="Wrap" LineHeight="19" FontSize="13"/>
+    <CheckBox Name="Boost" Foreground="#F3F2FF" Margin="0,14,0,0" Visibility="Collapsed"
+              Content="Try extra input gain for this take (up to +24 dB)"
+              ToolTip="Raises hardware gain before recording. May increase noise or cause clipping."/>
+   </StackPanel>
+  </ScrollViewer>
+  <Grid Grid.Row="1" Margin="0,18,0,0">
+   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+   <Button Name="Dismiss" Content="Cancel" IsCancel="True" IsDefault="True" Style="{StaticResource DialogClose}"/>
+   <Button Name="Start" Grid.Column="2" Height="42" FontSize="14" Click="StartClick"
+           Foreground="#161634" Background="#87EDDA" BorderBrush="Transparent"/>
+  </Grid>
+ </Grid>
+</Window>
