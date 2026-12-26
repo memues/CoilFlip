@@ -52,15 +52,17 @@ public partial class JackWindow : Window
                 rows.Add(input.TemporarySpeaker
                     ? new(input.Label, "Temporary", "Integrated", "#87EDDA", "Speaker pickup",
                         "Experimental", true, input.SelectionId)
-                    : new(input.Label, "Realtek", "Switchable", "#87EDDA", "Output → Input",
-                        input.PlugNotDetected ? "Plug not detected" : input.ManualOnly ? "Plug unknown" : "Connected", true, input.SelectionId));
+                    : new(input.Label, "Realtek", "Switchable", "#87EDDA", input.InInputMode ? "Input mode" : "Output → Input",
+                        input.PlugNotDetected ? "Manual selection" : input.ManualOnly ? "Plug unknown" : "Plug detected",
+                        true, input.SelectionId, ConfirmConnection: input.PlugNotDetected));
             if (devices.Any(d => d.TemporarySpeaker))
                 SpeakerNote.Text = "A temporary Realtek input path is available. Stop PC playback and try the 5 s test. The wiring may still block pickup.";
-            RealtekNote.Text = devices.Count == 0 ? status : devices.All(d => d.PlugNotDetected) ?
-                "No plug detected. If passive headphones are connected, select the exact jack manually and try the 5 s test." :
+            RealtekNote.Text = devices.Count == 0 ? status : devices.Any(d => d.InInputMode) ?
+                "Input mode means the jack is already configured for recording. Use the 5 s test to check the signal." :
+                devices.All(d => d.PlugNotDetected) ? "Choose the green jack you connected, then select Use input." :
                 "Switchable outputs change direction when you start a recording or test.";
             if (devices.Count > 0 && devices.All(d => d.PlugNotDetected))
-                Summary.Text = "The sensor reports an empty jack. The wiring may still carry audio. Check the cable if the test is silent.";
+                Summary.Text = "Manual selection requires you to confirm the physical connection before recording.";
             RealtekNote.Visibility = Visibility.Visible;
         }
         rows.AddRange(report.Ports);
@@ -84,7 +86,8 @@ public partial class JackWindow : Window
             null when Ports.Items.OfType<JackRow>().Any(CanSelect) => "Choose a recording input.",
             null => "No verified analog input available.",
             { SpeakerFeed: true } => "Test the speaker feed with PC playback stopped.",
-            { Status: "Plug not detected" } => "Verify your passive headphones are in this jack. Recording needs confirmation.",
+            { ConfirmConnection: true } => "Check the headphone connection. Recording requires confirmation.",
+            { Role: "Input mode" } => "Choose Use input, then run the 5 s test to check your signal.",
             { Role: "Speaker pickup" } => "Test nearby sound with PC playback off. Stop restores speaker mode.",
             { Role: "Output → Input" } => "Recording leaves this output in input mode. Use passive headphones only.",
             _ when UseLineIn.IsEnabled => "Press “Use input” to select this device on the main screen.",

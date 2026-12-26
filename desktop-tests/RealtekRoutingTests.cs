@@ -142,6 +142,8 @@ internal static class RealtekRoutingTests
             var h = new Registers(false) { PinConfig = config, PinCaps = caps, Sense = 0, Control = control };
             var normal = h.Jack();
             var jack = normal.WithPlugStatus(h);
+            Check(jack.InspectEndpoint(h) is { InInputMode: false, ManualOnly: true } output &&
+                !output.Label.Contains("not detected", StringComparison.OrdinalIgnoreCase), "manual jack label is neutral");
             Check(!normal.Available(h) && jack.Available(h) && jack.Endpoint().Id != normal.Endpoint().Id &&
                 jack.Endpoint() is { ManualOnly: true, PlugNotDetected: true, LocalOnly: true },
                 "only an explicit, separate manual selection can use a jack with no plug reported");
@@ -153,8 +155,12 @@ internal static class RealtekRoutingTests
             h.Sense = 0x80000000;
             Reject(route.SwitchJack, "sensor changed while confirming");
             Check(h.Writes == 0 && normal.WithPlugStatus(h) == normal, "no writes on plug change");
+            Check(normal.InspectEndpoint(h) is { InInputMode: false, ManualOnly: false } &&
+                jack.InspectEndpoint(h) == null, "sensed output replaces the previous manual status");
             h.Sense = 0;
             route.SwitchJack();
+            Check(jack.InspectEndpoint(h) is { InInputMode: true, ManualOnly: true } active &&
+                active.SelectionId == jack.Endpoint().SelectionId, "hardware readback determines input mode on the same jack");
             h.Tag = 0x30;
             route.Select();
             route.Verify();

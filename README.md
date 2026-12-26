@@ -1,5 +1,7 @@
 # CoilFlip
 
+**1.7 Preview 3 (local build)** shows the current jack direction separately from plug detection. The public downloads below are for Preview 2.
+
 **[1.7 Preview 2](https://github.com/memues/CoilFlip/releases/tag/v1.7.0-preview.2)** lets you [check the front headphone jack manually](#when-the-plug-is-not-detected) when Realtek reports an empty socket.
 
 The government level hackers had this ability long time ago. Now It's publicly shared by me. You can record from headphones and speakers thats plugged into analog input or output without needing to a microphone.
@@ -24,7 +26,9 @@ Use your own test sounds in a controlled space. Avoid recording other people and
 
 ## When the plug is not detected
 
-If a passive headphone is connected to the case but the Realtek sensor still reports no plug, open **Speaker → Jack check**. Select **Front green · Realtek … · plug not detected**, then **Use input**. Select **Rear green** only for the rear green socket. These options require a reversible 3.5 mm jack with a verified analog capture path. Neither option is selected automatically.
+If a passive headphone is connected to the case but the Realtek sensor still reports no plug, open **Speaker → Jack check**. Select **Front green · Realtek …**, then **Use input**. Select **Rear green** only for the rear green socket. These options require a reversible 3.5 mm jack with a verified analog capture path. Neither option is selected automatically.
+
+**Input mode** means the codec has configured the jack for recording. **Output → Input** means the jack can switch when a test or recording starts. **Plug detected** requires a positive reading from the physical sensor. With **Manual selection**, check the connection yourself.
 
 Stop playback. Choose **5 s test** and confirm the physical connection. In a private space, keep quiet for two seconds and hum softly near the earpiece for the last three seconds. A steady noise floor alone cannot prove acoustic pickup. If the signal does not respond, check the front panel cable and try a physical Line In with a compatible passive headphone.
 
@@ -141,7 +145,7 @@ The device must provide an electrical path from a passive speaker coil to Line I
 
 1. Open **CoilFlip → Speaker**. Plug in passive wired headphones. While the window is active and idle, CoilFlip selects the newly connected analog output. If several are already connected at launch, it prefers **Rear green** when available. You can pick another jack from the list. Leave **Channel** on **Auto**.
 2. Check the jack name and choose **Start recording** or **5 s test**. Only the selected jack switches to input when you start a recording or test. Playback through that jack stops. For playback, CoilFlip looks for a separate device such as USB or HDMI.
-3. Choose **Stop → Save WAV** to keep your recording as 48 kHz mono. Unplugging a sensed jack stops capture. For **Plug unknown**, stop manually before unplugging. **The external jack stays in input mode after Stop or exit.** Reconnecting the plug, restarting the computer or resetting the driver can restore playback. Use passive headphones only. Never connect a powered source to a switchable output.
+3. Choose **Stop → Save WAV** to keep your recording as 48 kHz mono. Unplugging a sensed jack stops capture. For **Manual selection** or **Plug unknown**, stop manually before unplugging. **The external jack stays in input mode after Stop or exit.** Reconnecting the plug, restarting the computer or resetting the driver can restore playback. Use passive headphones only. Never connect a powered source to a switchable output.
 
 Example with simulated device information and an independent HDMI playback device.
 
@@ -169,7 +173,7 @@ Open **Speaker → Jack check** to see which ports the audio driver reports. Thi
 | --- | --- |
 | Green · Output | Check **Speaker** for a compatible analog input first. If the manufacturer’s audio console offers **Line In** for this exact jack, select it there and refresh. Otherwise use the physical Line In, usually light blue. |
 | Green or blue · Line In | Select the active row, click **Use Line In** (**Use input** in the preview), choose a channel and run the **5 s test**. |
-| Plug not detected | Confirm that passive headphones are plugged into that exact green jack, then follow the [manual check](#when-the-plug-is-not-detected). |
+| Manual selection | Confirm that passive headphones are plugged into that exact green jack, then follow the [manual check](#when-the-plug-is-not-detected). |
 | Unknown color or plug unknown | The driver does not report this information. Check the physical label and the manufacturer’s manual. |
 | Shared input | The driver maps several jacks to one device. Jack check cannot select an individual socket. |
 

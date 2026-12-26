@@ -69,8 +69,8 @@ public partial class MainWindow : Window
             if (!IsActive || !LineMode || !Idle || changing || closing || Inputs.IsDropDownOpen) return;
             // Standard Line In may appear even when vendor controls are unavailable.
             var direct = listDirectInputs();
-            var oldIds = Inputs.Items.OfType<Endpoint>().Where(d => d.OpenDirect != null).Select(d => d.Id);
-            if (changes?.Consume() != true && oldIds.SequenceEqual(direct.Select(d => d.Id))) return;
+            var previous = Inputs.Items.OfType<Endpoint>().Where(d => d.OpenDirect != null);
+            if (changes?.Consume() != true && SameJackStates(previous, direct)) return;
             RefreshConnectedInputs(direct);
         };
     }
@@ -112,6 +112,10 @@ public partial class MainWindow : Window
         if (initialized && Idle && !changing) RefreshDevices(sourceChanged: true);
     }
     private void OnRefresh(object sender, RoutedEventArgs e) => RefreshDevices();
+
+    internal static bool SameJackStates(IEnumerable<Endpoint> previous, IEnumerable<Endpoint> current) =>
+        previous.Select(d => (d.SelectionId, d.InInputMode)).SequenceEqual(
+            current.Select(d => (d.SelectionId, d.InInputMode)));
 
     internal void RefreshConnectedInputs(IReadOnlyList<Endpoint>? snapshot = null)
     {
@@ -258,7 +262,7 @@ public partial class MainWindow : Window
             InputHint.Text = Inputs.Items.Count == 0 ? "Open Jack check to inspect your audio ports." :
                 "Choose an analog input by location and type.";
             if (Inputs.Items.Count > 0 && Inputs.Items.OfType<Endpoint>().All(d => d.PlugNotDetected))
-                InputHint.Text = "No plug detected. Choose Front green or Rear green manually if connected.";
+                InputHint.Text = "Select the green jack you connected, then try the 5 s test.";
             else if (Inputs.Items.OfType<Endpoint>().Any(d => d.TemporarySpeaker))
                 InputHint.Text = "Select Built-in speaker for an experimental test with playback off.";
             else if (Inputs.Items.OfType<Endpoint>().Any(d => d.BuiltInSpeaker))
@@ -280,11 +284,8 @@ public partial class MainWindow : Window
                     var format = describeInput(input);
                     channels = format.Channels;
                     InputHint.Text = SpeakerTest ? "Temporary input · stop PC playback first. Check playback after Stop." :
-                        CheckPlug ? "Plug not detected. Check your cable, then try the 5 s test." :
                         input.Analog is { } analog ? AnalogHint(analog) :
-                        DirectSelected ? input.ManualOnly ?
-                        "Plug unknown. Recording switches this jack to input and leaves it there." :
-                        "Recording or testing switches this jack to input. It stays an input after Stop." :
+                        DirectSelected ? DirectHint(input) :
                         input.RequireRealtekLine ? "Realtek Line In · selected by default\n" + format.Description :
                         input.RequireGreen ? "Green Line In · selected by default\n" + format.Description :
                         format.Description + "\n" + (channels == 1 ? "Mono input selected automatically." :
@@ -341,6 +342,15 @@ public partial class MainWindow : Window
         }
         Enable();
     }
+
+    private static string DirectHint(Endpoint input) => (input.InInputMode, input.ManualOnly, input.PlugNotDetected) switch
+    {
+        (true, false, _) => "Input mode · Plug detected. Try the 5 s test to check the signal.",
+        (true, true, _) => "Input mode · Manual selection. Try the 5 s test to check the signal.",
+        (false, false, _) => "Plug detected. Recording switches this jack to input and leaves it there.",
+        (false, true, true) => "Manual selection. Recording switches this jack to input and leaves it there.",
+        _ => "Plug unknown. Recording switches this jack to input and leaves it there."
+    };
 
     private static string AnalogHint(AnalogInput analog) => analog switch
     {
@@ -664,9 +674,9 @@ public partial class MainWindow : Window
         if (!Idle || requested == null || (test && !LineMode) || !DiscardAllowed()) return;
         if (!Idle || closing || !ReferenceEquals(requested, Inputs.SelectedItem)) return;
         if (CheckPlug && MessageBox.Show(this,
-            $"{requested}\n\nThe jack sensor reports no plug. Confirm that passive headphones are connected to this exact jack. " +
+            $"{requested}\n\nManual selection. Confirm that passive headphones are connected to this exact jack. " +
             "Stop playback and use your own sound in a private space. This can pick up nearby sounds. " +
-            $"Switch to input and record for up to {(test ? 5 : 60)} seconds? " +
+            $"Record from this jack for up to {(test ? 5 : 60)} seconds? " +
             "Press Esc to stop. The jack stays in input mode afterward.",
             "Check headphone connection", MessageBoxButton.OKCancel, MessageBoxImage.Warning,
             MessageBoxResult.Cancel) != MessageBoxResult.OK) return;

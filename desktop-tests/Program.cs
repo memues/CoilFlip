@@ -28,6 +28,9 @@ internal static class Program
         {
             var scan = AnalogJacks.Inspect();
             Console.WriteLine("Read-only analog scan (no capture) · " + scan.Status);
+            foreach (var input in scan.Devices.Where(d => !d.TemporarySpeaker))
+                Console.WriteLine($"{input.Label} · {(input.InInputMode ? "Input mode" : "Output → Input")} · " +
+                    (input.ManualOnly ? "Manual selection" : "Plug detected"));
             if (Environment.Is64BitProcess)
             {
                 using var codec = new RealtekCodec();
@@ -371,11 +374,11 @@ internal static class Program
             "physical speaker pickup and PC playback have separate explicit controls");
         if (args.Length == 1) RenderDialog(dialog, args[0], "front-panel");
         dialog.Close();
-        var manualFront = new Endpoint("front-check", "Front green · Realtek ALC897 · plug not detected", false)
+        var manualFront = new Endpoint("front-check", "Front green · Realtek ALC897", false)
         {
             PlugNotDetected = true, ManualOnly = true, OpenDirect = () => throw new Exception("Opened during selection")
         };
-        direct = [manualFront, manualFront with { Id = "rear-check", Label = "Rear green · Realtek ALC897 · plug not detected" }];
+        direct = [manualFront, manualFront with { Id = "rear-check", Label = "Rear green · Realtek ALC897" }];
         inputs = [];
         report = JackInspector.Report([]);
         window.RefreshConnectedInputs();
@@ -385,15 +388,34 @@ internal static class Program
             !ButtonOf("Compare").IsEnabled && !ButtonOf("Music").IsEnabled && !ButtonOf("BroadcastButton").IsEnabled &&
             !ButtonOf("ReduceButton").IsEnabled && Element<CheckBox>("Unlimited").Visibility == Visibility.Collapsed,
             "confirmed jack selection offers bounded recording and a 5 s test only");
+        Check(Element<TextBlock>("InputHint").Text.StartsWith("Manual selection"), "unconfirmed output offers manual switching");
+        var switched = manualFront with { InInputMode = true };
+        Check(!MainWindow.SameJackStates(direct, [switched, direct[1]]) &&
+            MainWindow.SameJackStates(direct, [manualFront with { }, direct[1]]),
+            "polling catches direction changes on the same jack");
+        direct[0] = switched;
+        window.RefreshConnectedInputs();
+        Check(Equals(box.SelectedItem, switched) && Element<TextBlock>("InputHint").Text.StartsWith("Input mode · Manual selection")
+            && !ButtonOf("Stop").IsEnabled, "input mode preserves manual selection without claiming plug presence");
         var check = new JackWindow(() => report, () => (direct, ""));
         new WindowInteropHelper(check).EnsureHandle();
-        Check(check.Ports.Items.Count == 2 && check.RealtekNote.Text.Contains("No plug detected") &&
-            !check.UseLineIn.IsEnabled, "no plug detected is visible and requires selection");
+        Check(check.Ports.Items.Count == 2 && check.RealtekNote.Text.Contains("Input mode") &&
+            check.Ports.Items[0] is JackRow { Role: "Input mode", Status: "Manual selection" } &&
+            check.Ports.Items[1] is JackRow { Role: "Output → Input", Status: "Manual selection" } &&
+            !check.UseLineIn.IsEnabled, "manual rows distinguish input mode and a switchable output");
         check.Ports.SelectedIndex = 0;
         Check(check.UseLineIn.IsEnabled && check.SelectionHint.Text.Contains("confirmation"),
             "manual jack check explains confirmation");
         if (args.Length == 1) RenderDialog(check, args[0], "check-plug");
         check.Close();
+        direct[0] = switched with { Id = "front", ManualOnly = false, PlugNotDetected = false };
+        window.RefreshConnectedInputs();
+        Check(Equals(box.SelectedItem, direct[0]) && Element<TextBlock>("InputHint").Text.Contains("Plug detected"),
+            "sensor confirmation replaces the manual status");
+        var sensed = new JackWindow(() => report, () => (direct, ""));
+        Check(sensed.Ports.Items[0] is JackRow { Role: "Input mode", Status: "Plug detected", ConfirmConnection: false },
+            "jack check reports a confirmed plug separately from direction");
+        sensed.Close();
         report = report with { Speakers = [speaker] };
         window.SelectCheckedPlayback("removed");
         Check(Element<RadioButton>("Headphones").IsChecked == true, "stale playback shortcut cannot switch modes");

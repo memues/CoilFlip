@@ -5,7 +5,7 @@ namespace OrbitSoundCapture;
 internal sealed record JackRow(string DeviceName, string Location, string ColorName, string ColorHex,
     string Role, string Status, bool CanUse, string? InputId, bool ConfirmedGreen = false,
     bool RearGreen = false, bool ConfirmedRealtekLine = false, bool ConfirmedLine = false,
-    bool SpeakerFeed = false);
+    bool SpeakerFeed = false, bool ConfirmConnection = false);
 
 internal enum SpeakerConnection { Unknown, External, Integrated, Shared }
 

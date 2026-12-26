@@ -22,18 +22,27 @@ internal sealed record RealtekJack(RealtekFilter Filter, uint Address, uint Grou
         !ManualOnly && CanCheckPlug(h, h.Parameter(Node, 12))
             ? this with { ManualOnly = true, PlugNotDetected = true } : this;
 
-    internal bool Available(IHdaReader h, bool requireInput = false)
+    internal bool Available(IHdaReader h, bool requireInput = false) =>
+        Available(h, requireInput, out _);
+
+    // Display the same pin control reading used to validate the route. Do not
+    // store it in the jack identity, since changing direction keeps the same jack.
+    internal Endpoint? InspectEndpoint(IHdaReader h) =>
+        Available(h, false, out bool inputMode) ? Endpoint() with { InInputMode = inputMode } : null;
+
+    private bool Available(IHdaReader h, bool requireInput, out bool inputMode)
     {
+        inputMode = false;
         if (h.Get(Node, 0xf1c) != Config) return false;
         uint caps = h.Parameter(Node, 12);
         if (FixedSpeaker)
             return ManualOnly && AnalogJacks.SpeakerCandidate(Node, Config, caps) &&
                 h.Get(Node, 0xf07) == (requireInput ? 0x20u : 0x40u);
-        if (PlugNotDetected)
-            return ManualOnly && CanCheckPlug(h, caps) &&
-                (requireInput ? h.Get(Node, 0xf07) == 0x20 : h.Get(Node, 0xf07) is 0x40 or 0xc0 or 0x20);
-        if (ManualOnly != AnalogJacks.NeedsManualSelection(Config, caps)) return false;
+        if (PlugNotDetected ? !ManualOnly || !CanCheckPlug(h, caps) :
+            ManualOnly != AnalogJacks.NeedsManualSelection(Config, caps)) return false;
         uint control = h.Get(Node, 0xf07);
+        inputMode = control == 0x20;
+        if (PlugNotDetected) return inputMode || (!requireInput && control is 0x40 or 0xc0);
         return (!requireInput || control == 0x20) &&
             AnalogJacks.Eligible(Node, Config, caps, ManualOnly ? 0 : h.Get(Node, 0xf09), control,
                 requireInput || AnalogJacks.WasConverted(this), ManualOnly);
@@ -73,7 +82,7 @@ internal sealed record RealtekJack(RealtekFilter Filter, uint Address, uint Grou
         string location = (Config & 0x20000000) == 0 ? Panel : $"Dock · {Panel}";
         string label = $"{location} {Color}{Connector} · Realtek {model}";
         if (PlugNotDetected)
-            return new(id + "/check-plug", label + " · plug not detected", false)
+            return new(id + "/check-plug", label, false)
             {
                 ManualOnly = true, PlugNotDetected = true, OpenDirect = () => new AnalogCapture(this)
             };
@@ -156,17 +165,19 @@ internal static class AnalogJacks
             var layout = codec.Inspect();
             var routed = layout.Pins.Select(codec.Jack).ToArray();
             var external = routed.Where(jack => External(jack.Config)).ToArray();
-            var candidates = external.Select(jack => jack.WithPlugStatus(codec)).Where(jack => jack.Available(codec)).ToList();
+            var candidates = external.Select(jack => jack.WithPlugStatus(codec)).ToList();
             if (routed.Where(j => j.FixedSpeaker).ToArray() is [var speaker] &&
-                SingleSpeaker(layout, speaker, codec) && speaker.Available(codec) &&
+                SingleSpeaker(layout, speaker, codec) &&
                 MatchesSpeaker(speaker.Filter, JackInspector.Scan().Speakers))
                 candidates.Add(speaker);
             var jacks = candidates
                 .OrderBy(jack => jack.PlugNotDetected).ThenBy(jack => jack.ManualOnly)
-                .ThenBy(jack => jack.PlugNotDetected ? -jack.Priority : jack.Priority).ToArray();
+                .ThenBy(jack => jack.PlugNotDetected ? -jack.Priority : jack.Priority)
+                .Select(jack => (Jack: jack, Device: jack.InspectEndpoint(codec)))
+                .Where(pair => pair.Device != null).ToArray();
             foreach (var previous in converted.Keys)
-                if (!jacks.Contains(previous)) converted.TryRemove(previous, out _);
-            var devices = jacks.Select(jack => jack.Endpoint()).ToArray();
+                if (!jacks.Any(pair => pair.Jack == previous)) converted.TryRemove(previous, out _);
+            var devices = jacks.Select(pair => pair.Device!).ToArray();
             string status = devices.Length != 0
                 ? "Listed in Speaker · " + string.Join(", ", devices.Select(d => d.Label))
                 : external.Any(j => ((j.Config >> 20) & 15) is 0 or 1 or 2)

@@ -15,6 +15,8 @@ public sealed record Endpoint(string Id, string Label, bool IsDefault)
     internal bool RequireRealtekLine { get; init; }
     internal bool ManualOnly { get; init; }
     internal bool PlugNotDetected { get; init; }
+    // Direction can change without any change to the plug sensor or the selected jack.
+    internal bool InInputMode { get; init; }
     internal AnalogInput? Analog { get; init; }
     internal bool TemporarySpeaker { get; init; }
     internal bool BuiltInSpeaker => TemporarySpeaker || Analog?.IsIntegrated == true;
