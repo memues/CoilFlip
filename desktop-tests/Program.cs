@@ -28,6 +28,25 @@ internal static class Program
         {
             var scan = AnalogJacks.Inspect();
             Console.WriteLine("Read-only analog scan (no capture) · " + scan.Status);
+            if (Environment.Is64BitProcess)
+            {
+                using var codec = new RealtekCodec();
+                var layout = codec.Inspect();
+                foreach (var pin in layout.Pins)
+                {
+                    var jack = codec.Jack(pin);
+                    if (!AnalogJacks.External(jack.Config)) continue;
+                    var sense = jack.ManualOnly ? "unknown" : $"{codec.Get(pin, 0xf09):x8}";
+                    Console.WriteLine($"Pin {pin:x2} · {jack.Endpoint().Label} · config {jack.Config:x8} · " +
+                        $"caps {codec.Parameter(pin, 12):x8} · direction {codec.Get(pin, 0xf07):x2} · sense {sense}");
+                    if (jack.WithPlugStatus(codec) is { PlugNotDetected: true } manual && manual.Available(codec))
+                    {
+                        var route = new RealtekRouting(codec, layout, manual);
+                        try { route.Prepare(); Console.WriteLine("  Idle recording path verified. No hardware changes."); }
+                        catch (InvalidOperationException ex) { Console.WriteLine("  " + ex.Message); }
+                    }
+                }
+            }
             return 0;
         }
         ConverterTests.Run();
@@ -352,6 +371,30 @@ internal static class Program
             "physical speaker pickup and PC playback have separate explicit controls");
         if (args.Length == 1) RenderDialog(dialog, args[0], "front-panel");
         dialog.Close();
+        var manualFront = new Endpoint("front-check", "Front green · Realtek ALC897 · plug not detected", false)
+        {
+            PlugNotDetected = true, ManualOnly = true, OpenDirect = () => throw new Exception("Opened during selection")
+        };
+        direct = [manualFront, manualFront with { Id = "rear-check", Label = "Rear green · Realtek ALC897 · plug not detected" }];
+        inputs = [];
+        report = JackInspector.Report([]);
+        window.RefreshConnectedInputs();
+        Check(box.SelectedIndex < 0 && !ButtonOf("Record").IsEnabled, "no automatic capture for missing plug signals");
+        window.SelectCheckedLineIn(manualFront.Id);
+        Check(Equals(box.SelectedItem, manualFront) && ButtonOf("Pause").IsEnabled && ButtonOf("Record").IsEnabled &&
+            !ButtonOf("Compare").IsEnabled && !ButtonOf("Music").IsEnabled && !ButtonOf("BroadcastButton").IsEnabled &&
+            !ButtonOf("ReduceButton").IsEnabled && Element<CheckBox>("Unlimited").Visibility == Visibility.Collapsed,
+            "confirmed jack selection offers bounded recording and a 5 s test only");
+        var check = new JackWindow(() => report, () => (direct, ""));
+        new WindowInteropHelper(check).EnsureHandle();
+        Check(check.Ports.Items.Count == 2 && check.RealtekNote.Text.Contains("No plug detected") &&
+            !check.UseLineIn.IsEnabled, "no plug detected is visible and requires selection");
+        check.Ports.SelectedIndex = 0;
+        Check(check.UseLineIn.IsEnabled && check.SelectionHint.Text.Contains("confirmation"),
+            "manual jack check explains confirmation");
+        if (args.Length == 1) RenderDialog(check, args[0], "check-plug");
+        check.Close();
+        report = report with { Speakers = [speaker] };
         window.SelectCheckedPlayback("removed");
         Check(Element<RadioButton>("Headphones").IsChecked == true, "stale playback shortcut cannot switch modes");
         window.SelectCheckedPlayback("test-speaker");

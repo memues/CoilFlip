@@ -17,10 +17,11 @@ internal sealed class RealtekRouting(IHdaControl h, RealtekLayout layout, Realte
 
     private void RequireSilentPlayback()
     {
-        if (!jack.FixedSpeaker) return;
+        if (!jack.FixedSpeaker && !jack.PlugNotDetected) return;
         Require(layout.PlaybackConverters.Length > 0 &&
             layout.PlaybackConverters.All(dac => h.Get(dac, 0xf06) == 0),
-            "Stop PC playback before testing the built-in speaker.");
+            jack.FixedSpeaker ? "Stop PC playback before testing the built-in speaker." :
+                "Stop Realtek playback before testing the unconfirmed jack.");
     }
 
     private static void Require(bool ok, string error)
@@ -54,10 +55,8 @@ internal sealed class RealtekRouting(IHdaControl h, RealtekLayout layout, Realte
         RequireIdle();
         RequireJack();
         if (jack.FixedSpeaker)
-        {
             Require(AnalogJacks.SingleSpeaker(layout, jack, h), "The integrated speaker path is ambiguous.");
-            RequireSilentPlayback();
-        }
+        RequireSilentPlayback();
         foreach (var route in layout.Routes.Where(r => r.IndexOf(jack.Node) >= 0))
         {
             uint level = Level(route.Adc, 0);
@@ -83,6 +82,7 @@ internal sealed class RealtekRouting(IHdaControl h, RealtekLayout layout, Realte
         RequireSilentPlayback();
         uint control = h.Get(jack.Node, 0xf07);
         Require(!jack.FixedSpeaker || control == 0x40, "The built-in speaker changed during setup.");
+        Require(!jack.PlugNotDetected || control is 0x40 or 0xc0 or 0x20, "The headphone jack changed during setup.");
         if (control != 0x20)
         {
             switchedSpeaker = jack.FixedSpeaker;

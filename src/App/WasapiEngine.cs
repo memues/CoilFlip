@@ -14,6 +14,7 @@ public sealed record Endpoint(string Id, string Label, bool IsDefault)
     internal bool RequireGreen { get; init; }
     internal bool RequireRealtekLine { get; init; }
     internal bool ManualOnly { get; init; }
+    internal bool PlugNotDetected { get; init; }
     internal AnalogInput? Analog { get; init; }
     internal bool TemporarySpeaker { get; init; }
     internal bool BuiltInSpeaker => TemporarySpeaker || Analog?.IsIntegrated == true;

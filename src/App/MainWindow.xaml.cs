@@ -23,6 +23,8 @@ public partial class MainWindow : Window
     private readonly Func<IReadOnlyList<Endpoint>>? listDirectInputs;
     private bool DirectSelected => LineMode && Inputs.SelectedItem is Endpoint { OpenDirect: not null };
     private bool SpeakerTest => LineMode && Inputs.SelectedItem is Endpoint { TemporarySpeaker: true };
+    private bool CheckPlug => LineMode && Inputs.SelectedItem is Endpoint { PlugNotDetected: true };
+    private bool LimitedCapture => SpeakerTest || CheckPlug;
     private bool LocalOnly => LineMode && Inputs.SelectedItem is Endpoint { LocalOnly: true };
     private bool HasAnalogJacks => LineMode && Inputs.Items.OfType<Endpoint>().Any(input => input.OpenDirect != null);
     private JackReport? jackReport;
@@ -30,7 +32,7 @@ public partial class MainWindow : Window
     private ContinuousWav? continuous;
     private int lineChannels;
     private int SelectedChannel => lineChannels == 1 ? 0 : LineChannel.SelectedIndex - 1;
-    private bool UnlimitedMode => LineMode && !SpeakerTest && Unlimited.IsChecked == true;
+    private bool UnlimitedMode => LineMode && !LimitedCapture && Unlimited.IsChecked == true;
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(50) };
     private VibrationReader? device;
     private Take? take;
@@ -255,7 +257,9 @@ public partial class MainWindow : Window
             int channels = 0;
             InputHint.Text = Inputs.Items.Count == 0 ? "Open Jack check to inspect your audio ports." :
                 "Choose an analog input by location and type.";
-            if (Inputs.Items.OfType<Endpoint>().Any(d => d.TemporarySpeaker))
+            if (Inputs.Items.Count > 0 && Inputs.Items.OfType<Endpoint>().All(d => d.PlugNotDetected))
+                InputHint.Text = "No plug detected. Choose Front green or Rear green manually if connected.";
+            else if (Inputs.Items.OfType<Endpoint>().Any(d => d.TemporarySpeaker))
                 InputHint.Text = "Select Built-in speaker for an experimental test with playback off.";
             else if (Inputs.Items.OfType<Endpoint>().Any(d => d.BuiltInSpeaker))
                 InputHint.Text = "Choose Speaker feed to test the laptop with PC playback stopped.";
@@ -276,6 +280,7 @@ public partial class MainWindow : Window
                     var format = describeInput(input);
                     channels = format.Channels;
                     InputHint.Text = SpeakerTest ? "Temporary input · stop PC playback first. Check playback after Stop." :
+                        CheckPlug ? "Plug not detected. Check your cable, then try the 5 s test." :
                         input.Analog is { } analog ? AnalogHint(analog) :
                         DirectSelected ? input.ManualOnly ?
                         "Plug unknown. Recording switches this jack to input and leaves it there." :
@@ -324,6 +329,7 @@ public partial class MainWindow : Window
                 "Choose an analog input or open Jack check. To record what apps play through the speakers, select Audio output." :
                 UnlimitedMode ? "Unfiltered WAV uses about 346 MB per hour. Recording continues when minimized. Press Esc to stop." :
                 SpeakerTest ? "Experimental built-in speaker pickup. Try the 5 s test with PC playback off. Board wiring may prevent a signal." :
+                CheckPlug ? "Verify passive headphones are in this jack. Stop PC playback before testing. Never connect a powered output." :
                 DirectSelected ? "Use passive headphones only. Choose Start recording or 5 s test. A driver reset can switch this jack back to playback." :
                 LineMode && Inputs.SelectedItem is Endpoint { Analog.IsTransducer: true } ?
                     "Stop PC playback. Use the 5 s test and make a nearby sound only when prompted. A speaker feed may be a copy of PC audio." :
@@ -374,8 +380,8 @@ public partial class MainWindow : Window
     {
         bool idle = Idle, ready = idle && HasTake;
         Record.IsEnabled = idle && Inputs.SelectedIndex >= 0 && (!LineMode || lineChannels > 0);
-        bool canTest = LineMode && !SpeakerTest && Record.IsEnabled;
-        Unlimited.Visibility = LineMode && !SpeakerTest ? Visibility.Visible : Visibility.Collapsed;
+        bool canTest = LineMode && !LimitedCapture && Record.IsEnabled;
+        Unlimited.Visibility = LineMode && !LimitedCapture ? Visibility.Visible : Visibility.Collapsed;
         Compare.IsEnabled = canTest && lineChannels >= 2;
         bool playback = idle && CanPlay(Speakers.SelectedItem as Endpoint);
         Music.IsEnabled = canTest && playback;
@@ -384,6 +390,7 @@ public partial class MainWindow : Window
         string? playbackHint = DirectSelected && !SpeakerTest && !playback && idle ? "Choose a separate playback device, such as USB or HDMI." : null;
         Listen.ToolTip = playbackHint;
         if (SpeakerTest) playbackHint = "Built-in speaker pickup requires silent playback. Use the 5 s test.";
+        if (CheckPlug) playbackHint = "Check the physical connection and use the 5 s test.";
         Music.ToolTip = playbackHint;
         ReduceButton.ToolTip = playbackHint ?? "Select an analog input and a playback device to reduce matching audio in a short test.";
         BroadcastButton.IsEnabled = LineMode && Record.IsEnabled && !LocalOnly;
@@ -524,14 +531,14 @@ public partial class MainWindow : Window
 
     private void MusicClick(object sender, RoutedEventArgs e)
     {
-        if (!LineMode || !Idle || SpeakerTest || Inputs.SelectedItem is not Endpoint input ||
+        if (!LineMode || !Idle || LimitedCapture || Inputs.SelectedItem is not Endpoint input ||
             Speakers.SelectedItem is not Endpoint output || !CanPlay(output)) return;
         new MusicCheck(input, output, SelectedChannel, (float)Volume.Value / 100, lineChannels == 1) { Owner = this }.ShowDialog();
     }
 
     private void ReduceClick(object sender, RoutedEventArgs e)
     {
-        if (!Idle || !LineMode || SpeakerTest || lineChannels < 1 || Inputs.SelectedItem is not Endpoint input ||
+        if (!Idle || !LineMode || LimitedCapture || lineChannels < 1 || Inputs.SelectedItem is not Endpoint input ||
             Speakers.SelectedItem is not Endpoint output || !CanPlay(output)) return;
         var dialog = new ReduceWindow(input, output, SelectedChannel, (float)Volume.Value / 100, lineChannels == 1)
             { Owner = this };
@@ -541,7 +548,7 @@ public partial class MainWindow : Window
 
     private void CompareClick(object sender, RoutedEventArgs e)
     {
-        if (!LineMode || !Idle || SpeakerTest || Inputs.SelectedItem is not Endpoint input) return;
+        if (!LineMode || !Idle || LimitedCapture || Inputs.SelectedItem is not Endpoint input) return;
         var check = new ChannelCheck(input) { Owner = this };
         if (check.ShowDialog() == true && check.SelectedChannel is int choice &&
             Inputs.SelectedItem is Endpoint current && input.Id == current.Id && lineChannels >= 2)
@@ -587,7 +594,7 @@ public partial class MainWindow : Window
 
     private void StartContinuous()
     {
-        if (!Idle || SpeakerTest || Inputs.SelectedItem is not Endpoint input || lineChannels < 1) return;
+        if (!Idle || LimitedCapture || Inputs.SelectedItem is not Endpoint input || lineChannels < 1) return;
         var picker = new SaveFileDialog
         {
             Title = "Unlimited recording · Choose a new WAV file",
@@ -656,6 +663,13 @@ public partial class MainWindow : Window
         var requested = Inputs.SelectedItem;
         if (!Idle || requested == null || (test && !LineMode) || !DiscardAllowed()) return;
         if (!Idle || closing || !ReferenceEquals(requested, Inputs.SelectedItem)) return;
+        if (CheckPlug && MessageBox.Show(this,
+            $"{requested}\n\nThe jack sensor reports no plug. Confirm that passive headphones are connected to this exact jack. " +
+            "Stop playback and use your own sound in a private space. This can pick up nearby sounds. " +
+            $"Switch to input and record for up to {(test ? 5 : 60)} seconds? " +
+            "Press Esc to stop. The jack stays in input mode afterward.",
+            "Check headphone connection", MessageBoxButton.OKCancel, MessageBoxImage.Warning,
+            MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
         if (SpeakerTest && MessageBox.Show(this,
             $"Use the built-in speaker as a temporary input for up to {(test ? 5 : 60)} seconds?\n\n" +
             "Stop PC playback first. This test can pick up nearby sounds. Use your own audio in a private space. " +

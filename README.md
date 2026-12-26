@@ -1,5 +1,7 @@
 # CoilFlip
 
+**1.7.0-preview.2 · Local build.** This package includes the manual [front headphone jack check](#when-the-plug-is-not-detected). The public Preview 1 download below predates this fix. Both executables in this package are unsigned.
+
 The government level hackers had this ability long time ago. Now It's publicly shared by me. You can record from headphones and speakers thats plugged into analog input or output without needing to a microphone.
 
 **Record a melody through a pair of wired headphones, without a separate microphone.** CoilFlip is a Windows app that records the tiny voltage a passive headphone or speaker driver generates when sound moves its diaphragm. Even a switchable output needs a physical path back to an analog input.
@@ -19,6 +21,16 @@ The Windows desktop app, CLI, audio library and tests on this branch are availab
 The stable [1.6.1 release](https://github.com/memues/CoilFlip/releases/tag/v1.6.1) retains its [original terms](https://github.com/memues/CoilFlip/blob/v1.6.1/TERMS.md) and [earlier controls](https://github.com/memues/CoilFlip/blob/v1.6.1/README.md).
 
 Use your own test sounds in a controlled space. Avoid recording other people and stop if a conversation enters the recording. See the [responsible use guide](TERMS.md).
+
+## When the plug is not detected
+
+If a passive headphone is connected to the case but the Realtek sensor still reports no plug, open **Speaker → Jack check**. Select **Front green · Realtek … · plug not detected**, then **Use input**. Select **Rear green** only for the rear green socket. These options require a reversible 3.5 mm jack with a verified analog capture path. Neither option is selected automatically.
+
+Stop playback. Choose **5 s test** and confirm the physical connection. In a private space, keep quiet for two seconds and hum softly near the earpiece for the last three seconds. A steady noise floor alone cannot prove acoustic pickup. If the signal does not respond, check the front panel cable and try a physical Line In with a compatible passive headphone.
+
+The desktop app asks again before each test or local recording (up to 60 seconds). Press **Stop** before unplugging. The jack stays in input mode. A driver reset or reconnect can restore playback. There is no automatic microphone fallback. This mode cannot stream or record indefinitely.
+
+![Example with simulated front and rear jacks whose sensors report no plug](docs/check-plug.png)
 
 ## Front panels and laptops in 1.7 Preview 1
 

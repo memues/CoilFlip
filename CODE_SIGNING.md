@@ -1,6 +1,6 @@
 # Code signing policy
 
-**Status.** Both Windows executables in v1.7.0-preview.1 and earlier releases are unsigned. No SignPath Foundation certificate has been issued for CoilFlip. A matching checksum verifies file integrity but cannot establish the publisher's identity.
+**Status.** Both Windows executables in the local v1.7.0-preview.2 build and earlier releases are unsigned. No SignPath Foundation certificate has been issued for CoilFlip. A matching checksum verifies file integrity but cannot establish the publisher's identity.
 
 For approved releases signed through the Foundation, the attribution will be “Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).”
 

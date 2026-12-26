@@ -7,6 +7,21 @@ namespace OrbitSoundCapture;
 internal sealed record RealtekJack(RealtekFilter Filter, uint Address, uint Group, uint Node, uint Config,
     bool ManualOnly = false, bool FixedSpeaker = false)
 {
+    internal bool PlugNotDetected { get; private init; }
+
+    // Some case harnesses carry audio but leave the sense line open even though
+    // the codec advertises a presence sensor. Only the exact zero reading on a
+    // wired, reversible green headphone/line output can offer a manual check.
+    private bool CanCheckPlug(IHdaReader h, uint caps) =>
+        !FixedSpeaker && Node is >= 2 and <= 127 && (Config >> 24) is 1 or 2 &&
+        ((Config >> 20) & 15) is 0 or 2 && ((Config >> 12) & 255) == 0x14 &&
+        (Config & 0xf0) != 0 && !AnalogJacks.NeedsManualSelection(Config, caps) &&
+        RealtekLayout.BidirectionalPin(caps) && h.Get(Node, 0xf09) == 0;
+
+    internal RealtekJack WithPlugStatus(IHdaReader h) =>
+        !ManualOnly && CanCheckPlug(h, h.Parameter(Node, 12))
+            ? this with { ManualOnly = true, PlugNotDetected = true } : this;
+
     internal bool Available(IHdaReader h, bool requireInput = false)
     {
         if (h.Get(Node, 0xf1c) != Config) return false;
@@ -14,6 +29,9 @@ internal sealed record RealtekJack(RealtekFilter Filter, uint Address, uint Grou
         if (FixedSpeaker)
             return ManualOnly && AnalogJacks.SpeakerCandidate(Node, Config, caps) &&
                 h.Get(Node, 0xf07) == (requireInput ? 0x20u : 0x40u);
+        if (PlugNotDetected)
+            return ManualOnly && CanCheckPlug(h, caps) &&
+                (requireInput ? h.Get(Node, 0xf07) == 0x20 : h.Get(Node, 0xf07) is 0x40 or 0xc0 or 0x20);
         if (ManualOnly != AnalogJacks.NeedsManualSelection(Config, caps)) return false;
         uint control = h.Get(Node, 0xf07);
         return (!requireInput || control == 0x20) &&
@@ -54,6 +72,11 @@ internal sealed record RealtekJack(RealtekFilter Filter, uint Address, uint Grou
             };
         string location = (Config & 0x20000000) == 0 ? Panel : $"Dock · {Panel}";
         string label = $"{location} {Color}{Connector} · Realtek {model}";
+        if (PlugNotDetected)
+            return new(id + "/check-plug", label + " · plug not detected", false)
+            {
+                ManualOnly = true, PlugNotDetected = true, OpenDirect = () => new AnalogCapture(this)
+            };
         return new(ManualOnly ? id + "/manual" : id, ManualOnly ? label + " · plug unknown" : label, false)
         {
             ManualOnly = this.ManualOnly, OpenDirect = () => new AnalogCapture(this)
@@ -133,13 +156,14 @@ internal static class AnalogJacks
             var layout = codec.Inspect();
             var routed = layout.Pins.Select(codec.Jack).ToArray();
             var external = routed.Where(jack => External(jack.Config)).ToArray();
-            var candidates = external.Where(jack => jack.Available(codec)).ToList();
+            var candidates = external.Select(jack => jack.WithPlugStatus(codec)).Where(jack => jack.Available(codec)).ToList();
             if (routed.Where(j => j.FixedSpeaker).ToArray() is [var speaker] &&
                 SingleSpeaker(layout, speaker, codec) && speaker.Available(codec) &&
                 MatchesSpeaker(speaker.Filter, JackInspector.Scan().Speakers))
                 candidates.Add(speaker);
             var jacks = candidates
-                .OrderBy(jack => jack.ManualOnly).ThenBy(jack => jack.Priority).ToArray();
+                .OrderBy(jack => jack.PlugNotDetected).ThenBy(jack => jack.ManualOnly)
+                .ThenBy(jack => jack.PlugNotDetected ? -jack.Priority : jack.Priority).ToArray();
             foreach (var previous in converted.Keys)
                 if (!jacks.Contains(previous)) converted.TryRemove(previous, out _);
             var devices = jacks.Select(jack => jack.Endpoint()).ToArray();
@@ -229,7 +253,7 @@ internal sealed class AnalogCapture(RealtekJack jack) : IDirectLine
     public void Open()
     {
         var layout = codec.Inspect();
-        if (!layout.Pins.Contains(jack.Node) || codec.Jack(jack.Node) != jack)
+        if (!layout.Pins.Contains(jack.Node) || codec.Jack(jack.Node).WithPlugStatus(codec) != jack)
             throw new InvalidOperationException("The selected Realtek device changed. Refresh the inputs.");
         if (jack.FixedSpeaker && !AnalogJacks.MatchesSpeaker(jack.Filter, JackInspector.Scan().Speakers))
             throw new InvalidOperationException("The integrated speaker endpoint changed. Run Jack check again.");

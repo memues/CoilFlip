@@ -66,10 +66,10 @@ internal static class RealtekRoutingTests
             0, 1, Pin, PinConfig, AnalogJacks.NeedsManualSelection(PinConfig, PinCaps),
             AnalogJacks.SpeakerCandidate(Pin, PinConfig, PinCaps));
 
-        public RealtekRouting Routing()
+        public RealtekRouting Routing(RealtekJack? jack = null)
         {
             var route = new AnalogRoute(Adc, Stage, Gain, selector, [0x1a, Pin, 0x18]);
-            return new(this, new RealtekLayout([Other, Adc], [route], [Pin]) { PlaybackConverters = [2] }, Jack());
+            return new(this, new RealtekLayout([Other, Adc], [route], [Pin]) { PlaybackConverters = [2] }, jack ?? Jack());
         }
     }
 
@@ -135,6 +135,50 @@ internal static class RealtekRoutingTests
         Console.WriteLine("PASS  external panels, dock jacks and manual selection without plug sensing");
     }
 
+    private static void UnconfirmedHeadphones()
+    {
+        foreach (var (config, caps, control) in new[] { (0x02214020u, 0x1373eu, 0xc0u), (0x01014010u, 0x1003eu, 0x40u) })
+        {
+            var h = new Registers(false) { PinConfig = config, PinCaps = caps, Sense = 0, Control = control };
+            var normal = h.Jack();
+            var jack = normal.WithPlugStatus(h);
+            Check(!normal.Available(h) && jack.Available(h) && jack.Endpoint().Id != normal.Endpoint().Id &&
+                jack.Endpoint() is { ManualOnly: true, PlugNotDetected: true, LocalOnly: true },
+                "only an explicit, separate manual selection can use a jack with no plug reported");
+            var route = h.Routing(jack);
+            h.PlaybackTag = 0x10;
+            Reject(route.Prepare, "manual test during playback");
+            h.PlaybackTag = 0;
+            route.Prepare();
+            h.Sense = 0x80000000;
+            Reject(route.SwitchJack, "sensor changed while confirming");
+            Check(h.Writes == 0 && normal.WithPlugStatus(h) == normal, "no writes on plug change");
+            h.Sense = 0;
+            route.SwitchJack();
+            h.Tag = 0x30;
+            route.Select();
+            route.Verify();
+            h.Sense = uint.MaxValue;
+            Reject(route.Verify, "failed sensor read while recording");
+            route.Release();
+            h.Tag = 0;
+            route.RestoreGain();
+            Check(h.Level == OldGain && h.Control == 0x20 && !AnalogJacks.WasConverted(jack),
+                "manual check never fabricates a connected jack");
+        }
+        foreach (uint config in new uint[] { 0x02a19040, 0x0181303f, 0x90170110, 0x02214000, 0x02215020, 0x02254020 })
+        {
+            var h = new Registers(false) { PinConfig = config, Sense = 0 };
+            Check(!h.Jack().WithPlugStatus(h).PlugNotDetected, "no manual check for unrelated pins");
+        }
+        var invalid = new Registers(false) { PinConfig = 0x02214020, Sense = uint.MaxValue };
+        Check(!invalid.Jack().WithPlugStatus(invalid).PlugNotDetected, "invalid sense cannot grant access");
+        invalid.Sense = 0;
+        invalid.PinCaps = 0x14;
+        Check(!invalid.Jack().WithPlugStatus(invalid).PlugNotDetected, "non-reversible jack excluded");
+        Console.WriteLine("PASS  manual green jack with zero sense, playback, pin changes and isolation");
+    }
+
     private static void BuiltInSpeakers()
     {
         const uint speaker = 0x90170110;
@@ -198,6 +242,7 @@ internal static class RealtekRoutingTests
     public static void Run()
     {
         BuiltInSpeakers();
+        UnconfirmedHeadphones();
         FrontPanels();
         foreach (bool selector in new[] { false, true })
         {
